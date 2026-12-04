@@ -401,7 +401,8 @@ const vName=v=>v.n+(v.pl?' · '+v.pl:'')+(v.t==='ev'?' (elektrikli)':v.t==='dize
 const CONS=[[/togg/i,19.7],[/jetta/i,6.5],[/caddy/i,7.3],[/octavia/i,6.0],[/passat/i,6.3],[/superb/i,6.5],[/doblo/i,6.0]];
 const vCons=v=>{const c=Number(v.c);if(c>0)return c;const m=CONS.find(([r])=>r.test(v.n||''));return m?m[1]:(v.t==='ev'?18:v.t==='dizel'?6.5:7)};
 const FP0={benzin:{p:73.60,d:'2026-12-01',src:'Petrol Ofisi tarifesi (Ankara)'},dizel:{p:89.40,d:'2026-12-01',src:'Petrol Ofisi tarifesi (Ankara)'},ev:{p:13.78,d:'2026-02-01',src:'Trugo DC (150 kW altı)'}};
-let FPA={};
+let FPA={};const PN=new Map();
+const notesOf=t=>[...(t.pn||[]),...[...PN.values()].filter(n=>n.tid===t.id)].sort((a,b)=>(a.at||a.d)<(b.at||b.d)?-1:1);
 const fuelP=k=>{const a=FPA[k],m=(S.fpm||{})[k],b=FP0[k];const L=[a,m,b].filter(x=>x&&Number(x.p)>0);L.sort((x,y)=>(y.d||'')<(x.d||'')?-1:1);return L[0]||{p:0}};
 const vTl=v=>vCons(v)*(Number(fuelP(v.t==='ev'?'ev':v.t==='dizel'?'dizel':'benzin').p)||0);
 const unitOf=v=>v.t==='ev'?'kWh':'L';
@@ -470,7 +471,7 @@ const SY={trips:new Map(),todo:new Map(),cfg:null,ready:false,busy:false,again:f
 const CK='saha-takvimi-onbellek-v1';
 const cfgObj=()=>({set:S.set,veh:S.veh,hz:S.hz,hotels:S.hotels,toll:S.toll,cev:S.cev,hid:S.hid,pg:S.pg,fc:S.fc,xf:S.xf,tolls:S.tolls,tollU:S.tollU,fpm:S.fpm||{}});
 function applyCfg(c){if(!c)return;S.set={...DEF_SET,...(c.set||{})};if(c.veh){S.veh=c.veh.slice();DEF_VEH.forEach(d=>{if(!S.veh.some(v=>v.pl===d.pl||v.id===d.id))S.veh.push({...d})})}if(c.hz)S.hz=c.hz;S.hotels=c.hotels||[];S.toll={...DEF_TOLL,...(c.toll||{})};S.cev=c.cev||[];S.hid=c.hid||[];S.pg=c.pg||[];S.fc=c.fc||{};S.xf=c.xf||[];S.tolls=c.tolls||DEF_TOLLS();S.tollU=c.tollU||{};S.fpm=c.fpm||{};rebuildFac()}
-function cacheSave(){try{localStorage.setItem(CK,JSON.stringify({email:S.email,users:USERS.map(u=>({kod:u.id,email:u.e,ad:u.n,rol:u.r,yonetici:!!u.m,muhasebe:!!u.acc,personel:!!u.pm,kisaltma:u.a,renk:u.c})),trips:S.trips,todo:S.todo,cfg:cfgObj(),st:{t:[...SY.trips],o:[...SY.todo],c:SY.cfg,d:SY.cfgDirty?1:0}}))}catch(e){}}
+function cacheSave(){try{localStorage.setItem(CK,JSON.stringify({email:S.email,users:USERS.map(u=>({kod:u.id,email:u.e,ad:u.n,rol:u.r,yonetici:!!u.m,muhasebe:!!u.acc,personel:!!u.pm,kisaltma:u.a,renk:u.c})),trips:S.trips,todo:S.todo,cfg:cfgObj(),pn:[...PN.values()],st:{t:[...SY.trips],o:[...SY.todo],c:SY.cfg,d:SY.cfgDirty?1:0}}))}catch(e){}}
 function cacheLoad(){try{return JSON.parse(localStorage.getItem(CK)||'null')}catch(e){return null}}
 function pendingCount(){let n=0;const ids=new Set();for(const t of S.trips){ids.add(t.id);if(SY.trips.get(t.id)!==JSON.stringify(t))n++}for(const id of SY.trips.keys())if(!ids.has(id))n++;const o=new Set();for(const x of S.todo){o.add(x.id);if(SY.todo.get(x.id)!==JSON.stringify(x))n++}for(const id of SY.todo.keys())if(!o.has(id))n++;if(me()&&!me().acc&&SY.ready&&JSON.stringify(cfgObj())!==SY.cfg)n++;return n}
 let saveT;
@@ -496,7 +497,7 @@ async function loadAll(){
  setUsers(k.data);const mine=USERS.find(u=>(u.e||'').toLowerCase()===(S.email||'').toLowerCase());S.user=mine?mine.id:null;
  S.trips=t.data.map(r=>r.veri);SY.trips=new Map(t.data.map(r=>[r.id,JSON.stringify(r.veri)]));
  S.todo=o.data.map(r=>r.veri);SY.todo=new Map(o.data.map(r=>[r.id,JSON.stringify(r.veri)]));
- const yk=a.data.find(r=>r.id==='yakit');if(yk)FPA=yk.veri||{};const g=a.data.find(r=>r.id==='genel');if(g){applyCfg(g.veri);SY.cfg=JSON.stringify(cfgObj())}else SY.cfg=null;SY.cfgLocal=JSON.stringify(cfgObj());SY.cfgDirty=false;
+ PN.clear();a.data.filter(r=>String(r.id).startsWith('pn:')).forEach(r=>PN.set(r.id.slice(3),{...r.veri,id:r.id.slice(3)}));const yk=a.data.find(r=>r.id==='yakit');if(yk)FPA=yk.veri||{};const g=a.data.find(r=>r.id==='genel');if(g){applyCfg(g.veri);SY.cfg=JSON.stringify(cfgObj())}else SY.cfg=null;SY.cfgLocal=JSON.stringify(cfgObj());SY.cfgDirty=false;
  SY.ready=true;cacheSave();
 }
 let rtCh=null;
@@ -505,7 +506,7 @@ function subscribe(){if(rtCh)return;
  rtCh=sb.channel('saha-degisiklikler')
   .on('postgres_changes',{event:'*',schema:'public',table:'seyahatler'},upd('trips',SY.trips))
   .on('postgres_changes',{event:'*',schema:'public',table:'takipler'},upd('todo',SY.todo))
-  .on('postgres_changes',{event:'*',schema:'public',table:'ayarlar'},p=>{if(p.new&&p.new.id==='yakit'){FPA=p.new.veri||{};safeRender();return}if(p.new&&p.new.id==='genel'){applyCfg(p.new.veri);SY.cfg=JSON.stringify(cfgObj());SY.cfgLocal=SY.cfg;SY.cfgDirty=false;cacheSave();safeRender()}})
+  .on('postgres_changes',{event:'*',schema:'public',table:'ayarlar'},p=>{const pid=(p.new&&p.new.id)||(p.old&&p.old.id)||'';if(pid.startsWith('pn:')){if(p.eventType==='DELETE')PN.delete(pid.slice(3));else PN.set(pid.slice(3),{...p.new.veri,id:pid.slice(3)});cacheSave();safeRender();return}if(p.new&&p.new.id==='yakit'){FPA=p.new.veri||{};safeRender();return}if(p.new&&p.new.id==='genel'){applyCfg(p.new.veri);SY.cfg=JSON.stringify(cfgObj());SY.cfgLocal=SY.cfg;SY.cfgDirty=false;cacheSave();safeRender()}})
   .subscribe();
 }
 let pendR=false;
@@ -565,9 +566,9 @@ const IC={
 };
 
 function noteBlock(t,s){
- const N=t.pn||[],can=canEdit(t)&&s!=='done'&&s!=='iptal';
+ const N=notesOf(t),can=!me().acc&&s!=='done'&&s!=='iptal';
  if(!N.length&&!can)return'';
- return`<div class="pn" style="margin-top:8px;border-top:1px dashed var(--line);padding-top:6px">${N.map(n=>`<div style="margin:4px 0;font-size:15px"><i class="dot" style="background:${U[n.by]?.c||'var(--mut)'}"></i><b>${esc(U[n.by]?.n.split(' ')[0]||'')}</b> <span class="hint">${pd(n.d).getDate()} ${MS[pd(n.d).getMonth()]}</span> · ${esc(n.tx)}${(n.by===S.user||me().m)&&s!=='done'?` <button class="link" data-a="pndel" data-id="${t.id}" data-v="${n.id}" aria-label="Notu sil">sil</button>`:''}</div>`).join('')}${can?`<button class="btn sm ghost" data-a="pnote" data-id="${t.id}" style="margin-top:4px">+ Not ekle</button>`:''}</div>`;
+ return`<div class="pn" style="margin-top:8px;border-top:1px dashed var(--line);padding-top:6px">${N.map(n=>`<div style="margin:4px 0;font-size:15px"><i class="dot" style="background:${U[n.by]?.c||'var(--mut)'}"></i><b>${esc(U[n.by]?.n.split(' ')[0]||'')}</b> <span class="hint">${pd(n.d).getDate()} ${MS[pd(n.d).getMonth()]}</span> · ${esc(n.tx)}${(n.by===S.user||me().m)&&s!=='done'?` <button class="link" data-a="pndel" data-id="${t.id}" data-n="${(t.pn||[]).includes(n)?'t':'r'}" data-v="${n.id}" aria-label="Notu sil">sil</button>`:''}</div>`).join('')}${can?`<button class="btn sm ghost" data-a="pnote" data-id="${t.id}" style="margin-top:4px">+ Not ekle</button>`:''}</div>`;
 }
 function openPNote(id){
  const t=S.trips.find(x=>x.id===id);if(!t)return;MODE='pnote';D={tid:id,note:''};
@@ -1263,8 +1264,13 @@ document.addEventListener('click',async e=>{
   case'home':{close();const u=me();S.tab=u.acc?'rep':'cal';S.cal='ay';S.sel=null;const n=new Date();S.y=n.getFullYear();S.m=n.getMonth();render();scrollTo(0,0);break}
   case'mic':mic();break;
   case'pnote':openPNote(b.dataset.id);break;
-  case'pnsave':{const tx=String(D.note||'').trim();if(!tx){toast('Notu yazın ya da söyleyin');break}const t=T(D.tid);if(!t)break;t.pn=t.pn||[];t.pn.push({id:'n'+Date.now().toString(36),by:S.user,d:TODAY,tx});save();close();render();toast('Not eklendi');break}
-  case'pndel':{const t=T(b.dataset.id);if(t&&t.pn){t.pn=t.pn.filter(n=>n.id!==v);save();render();toast('Not silindi')}break}
+  case'pnsave':{const tx=String(D.note||'').trim();if(!tx){toast('Notu yazın ya da söyleyin');break}const t=T(D.tid);if(!t)break;
+   const n={id:'n'+Date.now().toString(36),tid:t.id,by:S.user,d:TODAY,at:new Date().toISOString(),tx};
+   const r=await sb.from('ayarlar').upsert({id:'pn:'+n.id,veri:n,guncelleme:n.at,guncelleyen:S.user});
+   if(r.error){toast('Not kaydedilemedi: '+(navigator.onLine?r.error.message:'internet bağlantısı yok'));break}
+   PN.set(n.id,n);cacheSave();close();render();toast('Not eklendi');break}
+  case'pndel':{if(b.dataset.n==='r'){const r=await sb.from('ayarlar').delete().eq('id','pn:'+v);if(r.error){toast('Silinemedi: '+r.error.message);break}PN.delete(v);cacheSave();render();toast('Not silindi');break}
+   const t=T(b.dataset.id);if(t&&t.pn){t.pn=t.pn.filter(n=>n.id!==v);save();render();toast('Not silindi')}break}
   case'tradd':{const s=D.stops[+b.dataset.i];(s.tr||(s.tr=[])).push({p:'',cond:'',out:'',res:''});drawClose();setTimeout(()=>{const q=document.querySelectorAll(`[data-tr="${b.dataset.i}"][data-tf="p"]`);q[q.length-1]?.focus()},10);break}
   case'trdel':D.stops[+b.dataset.i].tr.splice(+v,1);drawClose();break;
   case'trres':D.stops[+b.dataset.i].tr[+v].res=b.dataset.r;drawClose();break;
@@ -1353,7 +1359,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&D)close()});
 async function afterLogin(session){
  if(!session){S.user=null;S.boot=0;render();return}
  S.email=session.user.email;const c=cacheLoad();
- if(c&&c.email===S.email){setUsers(c.users);const mine=USERS.find(u=>(u.e||'').toLowerCase()===S.email.toLowerCase());S.user=mine?mine.id:null;S.trips=c.trips||[];S.todo=c.todo||[];applyCfg(c.cfg);if(c.st){SY.trips=new Map(c.st.t);SY.todo=new Map(c.st.o);SY.cfg=c.st.c;SY.cfgDirty=!!c.st.d}SY.cfgLocal=JSON.stringify(cfgObj());SY.ready=true;S.boot=0;render();if(navigator.onLine&&S.user)await sync()}
+ if(c&&c.email===S.email){setUsers(c.users);const mine=USERS.find(u=>(u.e||'').toLowerCase()===S.email.toLowerCase());S.user=mine?mine.id:null;S.trips=c.trips||[];PN.clear();(c.pn||[]).forEach(n=>PN.set(n.id,n));S.todo=c.todo||[];applyCfg(c.cfg);if(c.st){SY.trips=new Map(c.st.t);SY.todo=new Map(c.st.o);SY.cfg=c.st.c;SY.cfgDirty=!!c.st.d}SY.cfgLocal=JSON.stringify(cfgObj());SY.ready=true;S.boot=0;render();if(navigator.onLine&&S.user)await sync()}
  try{await loadAll();subscribe()}catch(err){console.error(err);if(!S.user){S.boot=0;render();toast('Sunucuya ulaşılamadı: '+(err.message||err));return}toast('Sunucuya ulaşılamadı; son kayıtlar gösteriliyor')}
  S.boot=0;if(S.user&&me().acc)S.tab='rep';render();
 }
