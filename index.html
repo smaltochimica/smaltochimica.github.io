@@ -395,7 +395,7 @@ const pcol=t=>{const cs=t.ppl.map(p=>U[p]?.c||'#888');if(cs.length<2)return cs[0
 const tbg=t=>S.cm==='bolge'?REG[t.reg].c:pcol(t);
 const ini=n=>{const u=USERS.find(x=>x.n===n);return u&&u.a||n.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase()};
 const DEF_SET={fuel:48,elec:9,hotel:2500,meal:600,spd:80,rf:1.25,gap:45};
-const DEF_VEH=[{id:'v1',n:'TOGG',pl:'34 PVY 612',t:'ev',tl:420},{id:'v2',n:'VW Jetta',pl:'34 SK 7132',t:'benzin',tl:600},{id:'v3',n:'VW Caddy',pl:'26 VH 444',t:'benzin',tl:500}];
+const DEF_VEH=[{id:'v1',n:'TOGG',pl:'34 PVY 612',t:'ev',tl:420},{id:'v2',n:'VW Jetta',pl:'34 SK 7132',t:'benzin',tl:600},{id:'v3',n:'VW Caddy',pl:'26 VH 444',t:'benzin',tl:500},{id:'v4',n:'Skoda Octavia',pl:'34 NGL 572',t:'benzin',tl:550},{id:'v5',n:'VW Passat',pl:'34 HIG 473',t:'benzin',tl:600}];
 const vName=v=>v.n+(v.pl?' · '+v.pl:'')+(v.t==='ev'?' (elektrikli)':v.t==='dizel'?' (dizel)':' (benzinli)');
 // Model bazında ortalama tüketim (100 km): katalog karma değerleri ve kullanıcı ortalamalarından, yol kullanımına göre yuvarlanmış
 const CONS=[[/togg/i,19.7],[/jetta/i,6.5],[/caddy/i,7.3],[/octavia/i,6.0],[/passat/i,6.3],[/superb/i,6.5],[/doblo/i,6.0]];
@@ -469,12 +469,12 @@ const sb=window.supabase.createClient(SUPA_URL,SUPA_KEY,{auth:{persistSession:tr
 const SY={trips:new Map(),todo:new Map(),cfg:null,ready:false,busy:false,again:false};
 const CK='saha-takvimi-onbellek-v1';
 const cfgObj=()=>({set:S.set,veh:S.veh,hz:S.hz,hotels:S.hotels,toll:S.toll,cev:S.cev,hid:S.hid,pg:S.pg,fc:S.fc,xf:S.xf,tolls:S.tolls,tollU:S.tollU,fpm:S.fpm||{}});
-function applyCfg(c){if(!c)return;S.set={...DEF_SET,...(c.set||{})};if(c.veh)S.veh=c.veh;if(c.hz)S.hz=c.hz;S.hotels=c.hotels||[];S.toll={...DEF_TOLL,...(c.toll||{})};S.cev=c.cev||[];S.hid=c.hid||[];S.pg=c.pg||[];S.fc=c.fc||{};S.xf=c.xf||[];S.tolls=c.tolls||DEF_TOLLS();S.tollU=c.tollU||{};S.fpm=c.fpm||{};rebuildFac()}
-function cacheSave(){try{localStorage.setItem(CK,JSON.stringify({email:S.email,users:USERS.map(u=>({kod:u.id,email:u.e,ad:u.n,rol:u.r,yonetici:!!u.m,muhasebe:!!u.acc,personel:!!u.pm,kisaltma:u.a,renk:u.c})),trips:S.trips,todo:S.todo,cfg:cfgObj(),st:{t:[...SY.trips],o:[...SY.todo],c:SY.cfg}}))}catch(e){}}
+function applyCfg(c){if(!c)return;S.set={...DEF_SET,...(c.set||{})};if(c.veh){S.veh=c.veh.slice();DEF_VEH.forEach(d=>{if(!S.veh.some(v=>v.pl===d.pl||v.id===d.id))S.veh.push({...d})})}if(c.hz)S.hz=c.hz;S.hotels=c.hotels||[];S.toll={...DEF_TOLL,...(c.toll||{})};S.cev=c.cev||[];S.hid=c.hid||[];S.pg=c.pg||[];S.fc=c.fc||{};S.xf=c.xf||[];S.tolls=c.tolls||DEF_TOLLS();S.tollU=c.tollU||{};S.fpm=c.fpm||{};rebuildFac()}
+function cacheSave(){try{localStorage.setItem(CK,JSON.stringify({email:S.email,users:USERS.map(u=>({kod:u.id,email:u.e,ad:u.n,rol:u.r,yonetici:!!u.m,muhasebe:!!u.acc,personel:!!u.pm,kisaltma:u.a,renk:u.c})),trips:S.trips,todo:S.todo,cfg:cfgObj(),st:{t:[...SY.trips],o:[...SY.todo],c:SY.cfg,d:SY.cfgDirty?1:0}}))}catch(e){}}
 function cacheLoad(){try{return JSON.parse(localStorage.getItem(CK)||'null')}catch(e){return null}}
 function pendingCount(){let n=0;const ids=new Set();for(const t of S.trips){ids.add(t.id);if(SY.trips.get(t.id)!==JSON.stringify(t))n++}for(const id of SY.trips.keys())if(!ids.has(id))n++;const o=new Set();for(const x of S.todo){o.add(x.id);if(SY.todo.get(x.id)!==JSON.stringify(x))n++}for(const id of SY.todo.keys())if(!o.has(id))n++;if(me()&&!me().acc&&SY.ready&&JSON.stringify(cfgObj())!==SY.cfg)n++;return n}
 let saveT;
-const save=()=>{cacheSave();clearTimeout(saveT);saveT=setTimeout(sync,250)};
+const save=()=>{const cj=JSON.stringify(cfgObj());if(SY.cfgLocal!==undefined&&cj!==SY.cfgLocal)SY.cfgDirty=true;SY.cfgLocal=cj;cacheSave();clearTimeout(saveT);saveT=setTimeout(sync,250)};
 async function uploadPending(){for(const t of S.trips)for(const e of (t.exp||[]))if(e.img&&e.img.startsWith('data:')&&!e.path){const blob=await (await fetch(e.img)).blob();const path=t.id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.jpg';const r=await sb.storage.from('fisler').upload(path,blob,{contentType:'image/jpeg',upsert:false});if(r.error)throw r.error;e.path=path;delete e.img}}
 async function pushTable(tbl,list,map){const ids=new Set(),up=[];for(const x of list){ids.add(x.id);const j=JSON.stringify(x);if(map.get(x.id)!==j)up.push(x)}const del=[...map.keys()].filter(id=>!ids.has(id));
  if(up.length){const r=await sb.from(tbl).upsert(up.map(x=>({id:x.id,veri:x,guncelleme:new Date().toISOString(),guncelleyen:S.user})));if(r.error)throw r.error;up.forEach(x=>map.set(x.id,JSON.stringify(x)))}
@@ -485,7 +485,7 @@ async function sync(){
  SY.busy=true;
  try{
   if(!me().acc){await uploadPending();await pushTable('seyahatler',S.trips,SY.trips);await pushTable('takipler',S.todo,SY.todo);
-   const c=JSON.stringify(cfgObj());if(c!==SY.cfg){const r=await sb.from('ayarlar').upsert({id:'genel',veri:cfgObj(),guncelleme:new Date().toISOString(),guncelleyen:S.user});if(r.error)throw r.error;SY.cfg=c}}
+   const c=JSON.stringify(cfgObj());if(SY.cfgDirty&&c!==SY.cfg){const r=await sb.from('ayarlar').upsert({id:'genel',veri:cfgObj(),guncelleme:new Date().toISOString(),guncelleyen:S.user});if(r.error)throw r.error;SY.cfg=c}SY.cfgDirty=false;SY.cfgLocal=c}
   const was=S.q;S.q=0;S.off=false;if(was)toast(was+' kayıt sunucuya gönderildi');
  }catch(err){console.error(err);toast('Kaydedilemedi: '+(err&&err.message||err)+'. Sunucudaki son hali yükleniyor.');try{await loadAll()}catch(e2){}safeRender()}
  finally{SY.busy=false;cacheSave();if(SY.again){SY.again=false;sync()}}
@@ -496,7 +496,7 @@ async function loadAll(){
  setUsers(k.data);const mine=USERS.find(u=>(u.e||'').toLowerCase()===(S.email||'').toLowerCase());S.user=mine?mine.id:null;
  S.trips=t.data.map(r=>r.veri);SY.trips=new Map(t.data.map(r=>[r.id,JSON.stringify(r.veri)]));
  S.todo=o.data.map(r=>r.veri);SY.todo=new Map(o.data.map(r=>[r.id,JSON.stringify(r.veri)]));
- const yk=a.data.find(r=>r.id==='yakit');if(yk)FPA=yk.veri||{};const g=a.data.find(r=>r.id==='genel');if(g){applyCfg(g.veri);SY.cfg=JSON.stringify(cfgObj())}else SY.cfg=null;
+ const yk=a.data.find(r=>r.id==='yakit');if(yk)FPA=yk.veri||{};const g=a.data.find(r=>r.id==='genel');if(g){applyCfg(g.veri);SY.cfg=JSON.stringify(cfgObj())}else SY.cfg=null;SY.cfgLocal=JSON.stringify(cfgObj());SY.cfgDirty=false;
  SY.ready=true;cacheSave();
 }
 let rtCh=null;
@@ -505,7 +505,7 @@ function subscribe(){if(rtCh)return;
  rtCh=sb.channel('saha-degisiklikler')
   .on('postgres_changes',{event:'*',schema:'public',table:'seyahatler'},upd('trips',SY.trips))
   .on('postgres_changes',{event:'*',schema:'public',table:'takipler'},upd('todo',SY.todo))
-  .on('postgres_changes',{event:'*',schema:'public',table:'ayarlar'},p=>{if(p.new&&p.new.id==='yakit'){FPA=p.new.veri||{};safeRender();return}if(p.new&&p.new.id==='genel'){applyCfg(p.new.veri);SY.cfg=JSON.stringify(cfgObj());cacheSave();safeRender()}})
+  .on('postgres_changes',{event:'*',schema:'public',table:'ayarlar'},p=>{if(p.new&&p.new.id==='yakit'){FPA=p.new.veri||{};safeRender();return}if(p.new&&p.new.id==='genel'){applyCfg(p.new.veri);SY.cfg=JSON.stringify(cfgObj());SY.cfgLocal=SY.cfg;SY.cfgDirty=false;cacheSave();safeRender()}})
   .subscribe();
 }
 let pendR=false;
@@ -1353,7 +1353,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&D)close()});
 async function afterLogin(session){
  if(!session){S.user=null;S.boot=0;render();return}
  S.email=session.user.email;const c=cacheLoad();
- if(c&&c.email===S.email){setUsers(c.users);const mine=USERS.find(u=>(u.e||'').toLowerCase()===S.email.toLowerCase());S.user=mine?mine.id:null;S.trips=c.trips||[];S.todo=c.todo||[];applyCfg(c.cfg);if(c.st){SY.trips=new Map(c.st.t);SY.todo=new Map(c.st.o);SY.cfg=c.st.c}SY.ready=true;S.boot=0;render();if(navigator.onLine&&S.user)await sync()}
+ if(c&&c.email===S.email){setUsers(c.users);const mine=USERS.find(u=>(u.e||'').toLowerCase()===S.email.toLowerCase());S.user=mine?mine.id:null;S.trips=c.trips||[];S.todo=c.todo||[];applyCfg(c.cfg);if(c.st){SY.trips=new Map(c.st.t);SY.todo=new Map(c.st.o);SY.cfg=c.st.c;SY.cfgDirty=!!c.st.d}SY.cfgLocal=JSON.stringify(cfgObj());SY.ready=true;S.boot=0;render();if(navigator.onLine&&S.user)await sync()}
  try{await loadAll();subscribe()}catch(err){console.error(err);if(!S.user){S.boot=0;render();toast('Sunucuya ulaşılamadı: '+(err.message||err));return}toast('Sunucuya ulaşılamadı; son kayıtlar gösteriliyor')}
  S.boot=0;if(S.user&&me().acc)S.tab='rep';render();
 }
