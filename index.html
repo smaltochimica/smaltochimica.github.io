@@ -514,6 +514,12 @@ const monthOpts=()=>{const y=new Date().getFullYear();let o='';for(const yy of [
 const hav=(a,b)=>{const r=Math.PI/180,dl=(b.lat-a.lat)*r,dg=(b.lng-a.lng)*r,x=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dg/2)**2;return 12742*Math.asin(Math.sqrt(x))};
 const route=t=>{const pts=[BASE,...t.stops.filter(s=>s.ok!==0).map(s=>F[s.f]),BASE];let km=0;for(let i=1;i<pts.length;i++)km+=hav(pts[i-1],pts[i])*S.set.rf;km+=Number(t.xkm)||0;return{km:Math.round(km),h:Math.round(km/S.set.spd*10)/10}};
 const VH=id=>S.veh.find(v=>v.id===id)||S.veh[0];
+const legs=t=>{const P=[BASE,...t.stops.filter(s=>s.ok!==0).map(s=>F[s.f]),BASE];const L=[];for(let i=1;i<P.length;i++)L.push({n:P[i].n,km:Math.round(hav(P[i-1],P[i])*S.set.rf)});return L};
+const loopKm=fs=>{const P=[BASE,...fs,BASE];let k=0;for(let i=1;i<P.length;i++)k+=hav(P[i-1],P[i]);return k*S.set.rf};
+function bestOrder(stops){const n=stops.length;if(n<3||n>8)return null;const idx=[...Array(n).keys()];let best=null,bk=Infinity;
+ const perm=(a,l)=>{if(l===a.length){const k=loopKm(a.map(i=>F[stops[i].f]));if(k<bk-0.01){bk=k;best=a.slice()}return}for(let i=l;i<a.length;i++){[a[l],a[i]]=[a[i],a[l]];perm(a,l+1);[a[l],a[i]]=[a[i],a[l]]}};
+ perm(idx,0);return{order:best,km:Math.round(bk)}}
+function routeTip(t){const act=t.stops.filter(s=>s.ok!==0);if(act.length<3||act.length>8||act.length!==t.stops.length)return null;const b=bestOrder(t.stops);if(!b)return null;const cur=Math.round(loopKm(t.stops.map(s=>F[s.f])));return cur-b.km>=5?{save:cur-b.km,order:b.order}:null}
 const calc=t=>{const r0=route(t),o1=Number(t.odo1),o2=Number(t.odo2),real=o1>0&&o2>o1,km=real?o2-o1:r0.km,r={km,h:real?Math.round(km/S.set.spd*10)/10:r0.h,real},v=VH(t.veh);return{...r,fuel:r.km*(Number(v.tl)||0)/100,hotel:(Number(t.nights)||0)*t.ppl.length*nightP(t)}};
 const status=t=>t.st==='iptal'?'iptal':t.st==='done'?'done':t.end<TODAY?'late':t.start<=TODAY?'due':'plan';
 const SL={iptal:'İptal edildi',done:'Tamamlandı',plan:'Planlı',due:'Kapatılmayı bekliyor',late:'Kapatılmadı'};
@@ -995,7 +1001,7 @@ function drawPlan(){
  ${(()=>{const O=ACT().filter(x=>x.id!==D.id&&x.start<=D.end&&x.end>=D.start);const V=O.filter(x=>x.veh===D.veh),P=O.filter(x=>x.ppl.some(p=>D.ppl.includes(p)));return (V.length?`<div class="warn"><b>Araç çakışması:</b> ${esc(VH(D.veh).n)} aynı tarihlerde ${V.map(x=>esc(F[x.stops[0].f].n)+' ('+fmtR(x)+')').join(', ')} seyahatinde.</div>`:'')+(P.length?`<div class="warn"><b>Kişi çakışması:</b> ${[...new Set(P.flatMap(x=>x.ppl.filter(p=>D.ppl.includes(p))))].map(p=>esc(U[p].n)).join(', ')} aynı tarihlerde başka bir seyahatte.</div>`:'')})()}
  ${(()=>{const W=allEv().filter(x=>x.k!=='f'&&x.s<=D.end&&x.e>=D.start);return W.length?`<div class="warn"><b>Dikkat:</b> bu tarihler ${W.map(x=>esc(x.n)+' ('+evDate(x)+')').join(', ')} ile çakışıyor. Fabrika açık mı, teyit edin.</div>`:''})()}
  ${(()=>{const b=budget(D),v=VH(D.veh);return`<div class="budget"><h3>Tahmini bütçe</h3>
- <div class="brow"><span>Yol<small>Eskişehir → ${D.stops.length} fabrika → Eskişehir</small></span><b>${nf.format(b.km)} km · ${nf1.format(b.h)} sa</b></div>
+ <div class="brow"><span>Yol<small>Eskişehir → ${legs(D).map(l=>`${esc(l.n)} (${l.km} km)`).join(' → ')}</small></span><b>${nf.format(b.km)} km · ${nf1.format(b.h)} sa</b></div>${(()=>{const r=routeTip(D);return r?`<div class="warn" style="margin:6px 0">Daha kısa sıra var: ${r.order.map(i=>esc(F[D.stops[i].f].n)).join(' → ')} · yaklaşık ${r.save} km daha az. <button class="link" data-a="ropt">Bu sırayı kullan</button></div>`:''})()}
  <div class="brow"><span>Yakıt / şarj<small>${esc(v.n)} · ${tl(v.tl)} / 100 km</small></span><b>${tl(b.fuel)}</b></div>
  <div class="brow"><span>Otoyol / köprü<small>${b.toll?esc(REG[D.reg].n)+' bölgesi gidiş-dönüş tahmini':'Bu bölgede ücretli yol yok'}</small></span><b>${tl(b.toll)}</b></div>
  ${D.nights>0?`<div class="brow"><span>Otel<small>${D.nights} gece × ${b.pp} kişi × ${tl(b.np)} · ${esc(b.nsrc)}</small></span><b>${tl(b.hotel)}</b></div>`:''}
@@ -1124,6 +1130,7 @@ document.addEventListener('click',async e=>{
   case'up':{const i=+v;if(i>0)[D.stops[i-1],D.stops[i]]=[D.stops[i],D.stops[i-1]];drawPlan();break}
   case'dn':{const i=+v;if(i<D.stops.length-1)[D.stops[i+1],D.stops[i]]=[D.stops[i],D.stops[i+1]];drawPlan();break}
   case'rm':D.stops.splice(+v,1);drawPlan();break;
+  case'ropt':{const r=routeTip(D);if(r){const ds=D.stops.map(x=>x.d).sort();D.stops=r.order.map((i,k)=>({...D.stops[i],d:ds[k]}));drawPlan();toast('Fabrika sırası en kısa yola göre düzenlendi')}break}
   case'savep':{
    if(!D.stops.length){toast('En az bir fabrika ekleyin');break}
    if(!D.ppl.length){toast('Gidecek kişiyi seçin');break}
