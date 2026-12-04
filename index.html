@@ -564,6 +564,19 @@ const IC={
  mic:'<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>'
 };
 
+function noteBlock(t,s){
+ const N=t.pn||[],can=canEdit(t)&&s!=='done'&&s!=='iptal';
+ if(!N.length&&!can)return'';
+ return`<div class="pn" style="margin-top:8px;border-top:1px dashed var(--line);padding-top:6px">${N.map(n=>`<div style="margin:4px 0;font-size:15px"><i class="dot" style="background:${U[n.by]?.c||'var(--mut)'}"></i><b>${esc(U[n.by]?.n.split(' ')[0]||'')}</b> <span class="hint">${pd(n.d).getDate()} ${MS[pd(n.d).getMonth()]}</span> · ${esc(n.tx)}${(n.by===S.user||me().m)&&s!=='done'?` <button class="link" data-a="pndel" data-id="${t.id}" data-v="${n.id}" aria-label="Notu sil">sil</button>`:''}</div>`).join('')}${can?`<button class="btn sm ghost" data-a="pnote" data-id="${t.id}" style="margin-top:4px">+ Not ekle</button>`:''}</div>`;
+}
+function openPNote(id){
+ const t=S.trips.find(x=>x.id===id);if(!t)return;MODE='pnote';D={tid:id,note:''};
+ layer.innerHTML=`<div class="ov" data-a="ovx"><div class="sh" role="dialog" aria-modal="true" aria-label="Seyahat notu"><div class="row"><h2 class="sp">Seyahat notu</h2><button class="btn sm ghost" data-a="x">Kapat</button></div>
+ <p class="hint">${esc(REG[t.reg].n)} · ${fmtR(t)} · ${t.stops.map(x=>esc(F[x.f]?.n)).join(' → ')}</p>
+ <div class="mic"><button data-a="mic" id="micb" aria-label="Sesli not">${IC.mic}</button><p id="micp">Mikrofona basın ve konuşun: "Kale'de laboratuvar şefiyle görüşülecek, numune götürülecek." Konuşma yazıya çevrilir.</p></div>
+ <textarea data-k="note" placeholder="Nereye, kimle, ne için gidileceğini kısaca yazın." style="margin-top:8px;min-height:110px"></textarea>
+ <div class="acts" style="margin-top:12px"><button class="btn" data-a="pnsave">Notu kaydet</button></div></div></div>`;
+}
 function tripCard(t){
  const s=status(t),c=calc(t),R=REG[t.reg];
  const stops=t.stops.map(x=>'<b>'+esc(F[x.f]?.n)+'</b>').join(' → ');
@@ -572,6 +585,7 @@ function tripCard(t){
  <div class="dt">${fmtR(t)}</div>
  <div class="route">Eskişehir → ${stops} → Eskişehir</div>
  <div class="meta">${t.ppl.map(p=>`<span style="white-space:nowrap"><i class="dot" style="background:${U[p]?.c}"></i>${esc(U[p]?.n)}</span>`).join(', ')} · ${esc(vName(VH(t.veh)))}</div>
+ ${noteBlock(t,s)}
  ${s==='done'&&t.stops.some(x=>x.res)?`<div class="res">${t.stops.filter(x=>x.ok!==0).map(x=>`<div><b>${esc(F[x.f].n)}:</b> ${esc(trs(x).map(y=>y.p).join(', ')||'—')} ${x.res?`<span class="rs ${x.res}">${RES[x.res]}</span>`:''}${x.fu?` <span class="hint">takip ${pd(x.fu).getDate()} ${MS[pd(x.fu).getMonth()]}</span>`:''}</div>`).join('')}</div>`:''}
  <div class="nums"><span>${nf.format(c.km)} <small>km ${c.real?'(gösterge)':'(tahmini)'}</small></span><span>${nf1.format(c.h)} <small>sa yol</small></span><span>${t.nights} <small>gece</small></span>${me().m?`<span>${tl(c.fuel+c.hotel)} <small>tahmini</small></span>`:''}</div>
  ${t.note?`<p class="note">${esc(t.note)}</p>`:''}
@@ -1248,6 +1262,9 @@ document.addEventListener('click',async e=>{
    toastU('Seyahat silindi',()=>{S.trips.splice(i,0,t);S.todo.push(...td);save();render();toast('Geri alındı')});break}
   case'home':{close();const u=me();S.tab=u.acc?'rep':'cal';S.cal='ay';S.sel=null;const n=new Date();S.y=n.getFullYear();S.m=n.getMonth();render();scrollTo(0,0);break}
   case'mic':mic();break;
+  case'pnote':openPNote(b.dataset.id);break;
+  case'pnsave':{const tx=String(D.note||'').trim();if(!tx){toast('Notu yazın ya da söyleyin');break}const t=T(D.tid);if(!t)break;t.pn=t.pn||[];t.pn.push({id:'n'+Date.now().toString(36),by:S.user,d:TODAY,tx});save();close();render();toast('Not eklendi');break}
+  case'pndel':{const t=T(b.dataset.id);if(t&&t.pn){t.pn=t.pn.filter(n=>n.id!==v);save();render();toast('Not silindi')}break}
   case'tradd':{const s=D.stops[+b.dataset.i];(s.tr||(s.tr=[])).push({p:'',cond:'',out:'',res:''});drawClose();setTimeout(()=>{const q=document.querySelectorAll(`[data-tr="${b.dataset.i}"][data-tf="p"]`);q[q.length-1]?.focus()},10);break}
   case'trdel':D.stops[+b.dataset.i].tr.splice(+v,1);drawClose();break;
   case'trres':D.stops[+b.dataset.i].tr[+v].res=b.dataset.r;drawClose();break;
