@@ -819,14 +819,16 @@ function openFacEdit(id,fromPlan){
 }
 const canFx=f=>f&&S.xf.includes(f)&&(me().m||f.by===S.user);
 function openFac(id){
- const f=F[id],o=facStats()[id]||{n:0,ago:null,last:null},fc=S.fc[id]||{p:'',t:''};MODE='fac';D={};
+ const f=F[id],o=facStats()[id]||{n:0,ago:null,last:null},fc=S.fc[id]||{p:'',t:''};MODE='fac';D={note:fc.n||''};const ed=!me().acc;
  const V=[];S.trips.forEach(t=>t.stops.forEach(s=>{if(s.f===id)V.push({t,s})}));V.sort((a,b)=>a.s.d<b.s.d?1:-1);
  const prc={};V.forEach(({t,s})=>{if(t.st==='done')trs(s).forEach(x=>prc[x.p]=(prc[x.p]||0)+1)});
  const km=Math.round(hav(BASE,f)*S.set.rf);
  layer.innerHTML=`<div class="ov" data-a="ovx"><div class="sh" role="dialog" aria-modal="true" aria-label="${esc(f.n)}"><div class="row"><h2 class="sp">${esc(f.n)}</h2><button class="btn sm ghost" data-a="x">Kapat</button></div>
  <p class="hint">${esc(f.c)} · ${REG[f.r].n} bölgesi · Eskişehir'den ~${km} km, ${nf1.format(km/S.set.spd)} sa · ${o.n} tamamlanmış ziyaret</p>
- <div class="g2"><label class="fld"><span>İlgili kişi</span><input id="fcp" value="${esc(fc.p)}" placeholder="Ad, görev"${me().m?'':' readonly'}></label><label class="fld"><span>Telefon</span><input id="fct" value="${esc(fc.t)}" inputmode="tel"${me().m?'':' readonly'}></label></div>
- ${me().m?`<div class="acts"><button class="btn sm ghost" data-a="fcsave" data-v="${id}">Kişiyi kaydet</button><button class="btn sm" data-a="planfac" data-v="${id}">Ziyaret planla</button></div>`:''}${canFx(f)?`<div class="acts"><button class="btn sm ghost" data-a="fxedit" data-v="${id}">Fabrika bilgilerini düzenle</button></div>`:''}
+ <div class="g2"><label class="fld"><span>İlgili kişi</span><input id="fcp" value="${esc(fc.p)}" placeholder="Ad, görev"${ed?'':' readonly'}></label><label class="fld"><span>Telefon</span><input id="fct" value="${esc(fc.t)}" inputmode="tel"${ed?'':' readonly'}></label></div>
+ ${ed?`<div class="fld"><span>Fabrika notu</span><div class="mic"><button data-a="mic" id="micb" aria-label="Sesli not">${IC.mic}</button><p id="micp">Mikrofona basın ve konuşun; söyledikleriniz nota yazılır.</p></div><textarea data-k="note" placeholder="Örn. Laboratuvar şefi sabah 9'dan sonra müsait; numuneler kapıdaki güvenliğe bırakılıyor." style="margin-top:8px">${esc(fc.n||'')}</textarea></div>`:(fc.n?`<p><b>Fabrika notu:</b> ${esc(fc.n)}</p>`:'')}
+ ${fc.by?`<p class="hint">Son güncelleme: ${whoWhen(fc)}</p>`:''}
+ ${ed?`<div class="acts"><button class="btn sm" data-a="fcsave" data-v="${id}">Kaydet</button>${me().m?`<button class="btn sm ghost" data-a="planfac" data-v="${id}">Ziyaret planla</button>`:''}</div>`:''}${canFx(f)?`<div class="acts"><button class="btn sm ghost" data-a="fxedit" data-v="${id}">Fabrika bilgilerini düzenle</button></div>`:''}
  ${S.todo.filter(x=>!x.done&&x.f===id).map(x=>`<div class="warn"><b>Takip bekliyor:</b> ${pd(x.d).getDate()} ${MON[pd(x.d).getMonth()]} ${pd(x.d).getFullYear()} <div class="acts" style="margin-top:6px">${me().m?`<button class="btn sm" data-a="plantodo" data-v="${x.id}">Planla</button>`:''}${canTodo(x)?`<button class="btn sm ghost" data-a="todo" data-v="${x.id}">Değiştir / sil</button>`:''}</div></div>`).join('')}
  ${Object.keys(prc).length?`<div class="fld"><span>Denenen ürünler</span><div class="chips">${Object.entries(prc).sort((a,b)=>b[1]-a[1]).map(([p,n])=>`<button class="pc" data-a="prgo" data-v="${esc(p)}">${esc(p)} × ${n}</button>`).join('')}</div></div>`:''}
  <div class="fld"><span>Ziyaret geçmişi</span><ul class="tl2">${V.map(({t,s})=>`<li style="border-color:${t.st==='done'?REG[f.r].c:'var(--line)'}"><b>${pd(s.d).getDate()} ${MS[pd(s.d).getMonth()]} ${pd(s.d).getFullYear()}</b> · ${esc(t.ppl.map(p=>U[p].n.split(' ')[0]).join(', '))} · ${COMP[t.co]} ${t.st!=='done'?`<span class="stt ${status(t)}">${SL[status(t)]}</span>`:s.res?`<span class="rs ${s.res}">${RES[s.res]}</span>`:''}${trs(s).map(x=>`<br><b>${esc(x.p)}</b> · ${esc(x.cond||'')}${x.out?' → '+esc(x.out):''}`).join('')}${s.fun?`<br><span class="hint">Tekrar gidiş: ${esc(s.fun)}</span>`:''}${t.note&&t.st==='done'?`<br><span class="hint">${esc(t.note)}</span>`:''}</li>`).join('')||'<li>Kayıt yok</li>'}</ul></div></div></div>`;
@@ -1031,7 +1033,7 @@ function render(){
  const app=document.getElementById('app');
  if(!S.user){app.innerHTML=loginView();document.getElementById('layer').innerHTML='';return}
  const u=me();
- const tabs=u.acc?[['rep',u.pm?'Personel ve masraf':'Masraf raporu',IC.rep]]:[['cal','Takvim',IC.cal],['list','Seyahat',IC.list],['fis','Fişler',IC.fis],['fab','Fabrika',IC.fab],['urun','Ürün',IC.urun],['rep','Rapor',IC.rep]];if(u.acc)S.tab='rep';
+ const tabs=u.acc?[['cal','Takvim',IC.cal],['list','Seyahat',IC.list],['fab','Fabrika',IC.fab],['rep',u.pm?'Personel ve masraf':'Masraf raporu',IC.rep]]:[['cal','Takvim',IC.cal],['list','Seyahat',IC.list],['fis','Fişler',IC.fis],['fab','Fabrika',IC.fab],['urun','Ürün',IC.urun],['rep','Rapor',IC.rep]];if(u.acc&&!['cal','list','fab','rep'].includes(S.tab))S.tab='rep';
  if(u.acc&&S.tab==='set')S.tab='rep';
  app.innerHTML=`<header class="top"><button class="home" data-a="home" aria-label="Ana sayfaya dön">${LOGOS}<span class="brand">Saha Takvimi<small>Smaltochimica · Navasera</small>${S.tab!==(u.acc?'rep':'cal')||S.cal!=='ay'||S.sel?'<span class="hm">‹ Ana sayfa</span>':''}</span></button><div class="who"><b>${esc(u.n)}</b><button class="link" data-a="acct">Hesabım</button></div>${u.acc?'':(()=>{const n=notifs().length;return`<button class="bell" data-a="notif" aria-label="Hatırlatmalar">${IC.bell}${n?`<b>${n}</b>`:''}</button>`})()}${u.acc?'':`<button class="gear" data-a="tab" data-v="set" aria-label="Ayarlar">${IC.set}</button>`}</header>
  ${S.off?`<div class="offb"><b>Sinyal yok.</b> Çalışmaya devam edebilirsiniz; ${S.q?S.q+' kayıt':'girdikleriniz'} telefonda bekliyor, bağlantı gelince otomatik gönderilecek.</div>`:''}
@@ -1170,6 +1172,7 @@ document.addEventListener('click',async e=>{
  if(a==='ovx'){if(e.target===b)close();return}
  e.preventDefault();
  const T=id=>S.trips.find(t=>t.id===id);
+ if(me()&&me().acc&&['new','edit','del','close','cancel','uncancel','savep','trip','pnote','pnsave','pndel','fxnew','fxedit','fxplan','fxsave','fxdel','fcsave','todo','plantodo','evnew','tladd','tldel','tollapply','ropt'].includes(a)){toast('Muhasebe hesabı seyahatleri yalnızca görüntüleyebilir');return}
  switch(a){
   case'dologin':{const em=document.getElementById('lge').value.trim(),pw=document.getElementById('lgp').value;if(!em||!pw){toast('E-posta ve şifreyi girin');break}
    b.disabled=true;const r=await sb.auth.signInWithPassword({email:em,password:pw});b.disabled=false;
@@ -1312,7 +1315,7 @@ document.addEventListener('click',async e=>{
   case'fxdel':{const used=S.trips.some(t=>t.stops.some(x=>x.f===v))||S.todo.some(x=>x.f===v);
    if(used){toast('Bu fabrikaya kayıtlı ziyaret var; silinemez. Adını düzenleyebilirsiniz.');break}
    S.xf=S.xf.filter(x=>x.id!==v);delete S.fc[v];rebuildFac();save();FX=null;close();render();toast('Fabrika silindi');break}
-  case'fcsave':{S.fc[v]={p:document.getElementById('fcp').value.trim(),t:document.getElementById('fct').value.trim()};save();toast('Kaydedildi');break}
+  case'fcsave':{S.fc[v]={p:document.getElementById('fcp').value.trim(),t:document.getElementById('fct').value.trim(),n:String(D&&D.note||'').trim(),d:TODAY,by:S.user};save();openFac(v);toast('Kaydedildi');break}
   case'exp':openExp(b.dataset.id);break;
   case'trip':close();S.tab='trip';S.tid=v;EX=v;EXO=0;EXI=null;EXD=1;EXF={t:'yakit',a:'',n:'',d:TODAY};render();scrollTo(0,0);break;
   case'ext':grab();EXF.t=v;render();break;
