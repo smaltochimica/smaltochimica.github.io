@@ -396,7 +396,15 @@ const tbg=t=>S.cm==='bolge'?REG[t.reg].c:pcol(t);
 const ini=n=>{const u=USERS.find(x=>x.n===n);return u&&u.a||n.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase()};
 const DEF_SET={fuel:48,elec:9,hotel:2500,meal:600,spd:80,rf:1.25,gap:45};
 const DEF_VEH=[{id:'v1',n:'TOGG',pl:'34 PVY 612',t:'ev',tl:420},{id:'v2',n:'VW Jetta',pl:'34 SK 7132',t:'benzin',tl:600},{id:'v3',n:'VW Caddy',pl:'26 VH 444',t:'benzin',tl:500}];
-const vName=v=>v.n+(v.pl?' · '+v.pl:'')+(v.t==='ev'?' (elektrikli)':' (benzinli)');
+const vName=v=>v.n+(v.pl?' · '+v.pl:'')+(v.t==='ev'?' (elektrikli)':v.t==='dizel'?' (dizel)':' (benzinli)');
+// Model bazında ortalama tüketim (100 km): katalog karma değerleri ve kullanıcı ortalamalarından, yol kullanımına göre yuvarlanmış
+const CONS=[[/togg/i,19.7],[/jetta/i,6.5],[/caddy/i,7.3],[/octavia/i,6.0],[/passat/i,6.3],[/superb/i,6.5],[/doblo/i,6.0]];
+const vCons=v=>{const c=Number(v.c);if(c>0)return c;const m=CONS.find(([r])=>r.test(v.n||''));return m?m[1]:(v.t==='ev'?18:v.t==='dizel'?6.5:7)};
+const FP0={benzin:{p:73.60,d:'2026-12-01',src:'Petrol Ofisi tarifesi (Ankara)'},dizel:{p:89.40,d:'2026-12-01',src:'Petrol Ofisi tarifesi (Ankara)'},ev:{p:13.78,d:'2026-02-01',src:'Trugo DC (150 kW altı)'}};
+let FPA={};
+const fuelP=k=>{const a=FPA[k],m=(S.fpm||{})[k],b=FP0[k];const L=[a,m,b].filter(x=>x&&Number(x.p)>0);L.sort((x,y)=>(y.d||'')<(x.d||'')?-1:1);return L[0]||{p:0}};
+const vTl=v=>vCons(v)*(Number(fuelP(v.t==='ev'?'ev':v.t==='dizel'?'dizel':'benzin').p)||0);
+const unitOf=v=>v.t==='ev'?'kWh':'L';
 const st=(f,d)=>({f,d,ok:1});
 const SAMPLE0=()=>[
  {id:'a9',reg:'es',co:'N',start:'2026-10-06',end:'2026-10-06',veh:'v2',ppl:['t2'],stops:[st('vitra','2026-10-06')],nights:0,xkm:0,st:'done',note:'Vitra Karo hat denemesi yapıldı.',by:'t2'},
@@ -437,6 +445,8 @@ const SAMPLE_UNUSED=()=>SAMPLE0().map(t=>({...t,ht:(SHT[t.id]||[])[0]||'',htp:(S
 const SHZ=()=>[{id:'cn',n:'Çanakkale',p:3500},{id:'iz',n:'İzmir',p:4500},{id:'mn',n:'Manisa',p:3000},{id:'ay',n:'Aydın – Söke',p:3500},{id:'ist',n:'İstanbul',p:3800}];
 const HZ=id=>S.hz.find(x=>x.id===id);
 const DEF_TOLL={es:0,kt:0,bs:0,iz:2600,ay:2800,cn:1200,ist:3800,dg:0};
+const DEF_TOLLS=()=>[{id:'osm',n:'Osmangazi Köprüsü (tek yön)',p:1170,d:'',by:''},{id:'ck',n:'1915 Çanakkale Köprüsü (tek yön)',p:1170,d:'',by:''},{id:'iziz',n:'İstanbul–İzmir otoyolu, tam güzergâh köprü dahil (tek yön)',p:2895,d:'',by:''}];
+const whoWhen=o=>o&&o.d?`${pd(o.d).getDate()} ${MS[pd(o.d).getMonth()]} ${pd(o.d).getFullYear()}${U[o.by]?' · '+esc(U[o.by].n.split(' ')[0]):''}`:'başlangıç değeri';
 const tollOf=r=>Number((S.toll||{})[r]??DEF_TOLL[r]??0);
 const tollAvg=r=>{let s=0,n=0;S.trips.filter(t=>t.st==='done'&&t.reg===r).forEach(t=>{const y=(t.exp||[]).filter(e=>e.t==='yol').reduce((a,e)=>a+e.amt,0);if(y){s+=y;n++}});return n?Math.round(s/n):0};
 const SHO=()=>[{id:'o1',n:'Örnek Otel Çan',city:'Çan',z:'cn',addr:'',map:'',ph:'',pr:[{d:'2026-10-20',p:3300,by:'nk'},{d:'2026-11-04',p:3500,by:'nk'}]},{id:'o2',n:'Örnek Otel Turgutlu',city:'Turgutlu',z:'mn',addr:'',map:'',ph:'',pr:[{d:'2026-11-17',p:2950,by:'t3'}]}];
@@ -453,13 +463,13 @@ const STODO=()=>[{id:'f1',f:'etili',d:'2026-12-10',from:'a1',by:'nk',done:0},{id
 const SFC={etili:{p:'Üretim müdürü',t:''},seramiksan:{p:'Ar-Ge sorumlusu',t:''}};
 
 const K='saha-takvimi-proto-v10';
-const S={xf:[],pg:[],prq:'',cev:[],hid:[],toll:{...DEF_TOLL},hz:SHZ(),hotels:[],todo:[],fc:{},cm:'kisi',sH:true,sF:true,user:null,tab:'cal',cal:'ay',y:new Date().getFullYear(),m:new Date().getMonth(),sel:null,flt:'acik',rep:TODAY.slice(0,7),trips:[],set:{...DEF_SET},veh:DEF_VEH.map(v=>({...v}))};
+const S={tolls:DEF_TOLLS(),tollU:{},xf:[],pg:[],prq:'',cev:[],hid:[],toll:{...DEF_TOLL},hz:SHZ(),hotels:[],todo:[],fc:{},cm:'kisi',sH:true,sF:true,user:null,tab:'cal',cal:'ay',y:new Date().getFullYear(),m:new Date().getMonth(),sel:null,flt:'acik',rep:TODAY.slice(0,7),trips:[],set:{...DEF_SET},veh:DEF_VEH.map(v=>({...v}))};
 const SUPA_URL='https://ffmxfjkqzvbxxwxrhwcz.supabase.co',SUPA_KEY='sb_publishable_qO99ZHbVSdHMaqP7Oh3zmw_998MhdPA';
 const sb=window.supabase.createClient(SUPA_URL,SUPA_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const SY={trips:new Map(),todo:new Map(),cfg:null,ready:false,busy:false,again:false};
 const CK='saha-takvimi-onbellek-v1';
-const cfgObj=()=>({set:S.set,veh:S.veh,hz:S.hz,hotels:S.hotels,toll:S.toll,cev:S.cev,hid:S.hid,pg:S.pg,fc:S.fc,xf:S.xf});
-function applyCfg(c){if(!c)return;S.set={...DEF_SET,...(c.set||{})};if(c.veh)S.veh=c.veh;if(c.hz)S.hz=c.hz;S.hotels=c.hotels||[];S.toll={...DEF_TOLL,...(c.toll||{})};S.cev=c.cev||[];S.hid=c.hid||[];S.pg=c.pg||[];S.fc=c.fc||{};S.xf=c.xf||[];rebuildFac()}
+const cfgObj=()=>({set:S.set,veh:S.veh,hz:S.hz,hotels:S.hotels,toll:S.toll,cev:S.cev,hid:S.hid,pg:S.pg,fc:S.fc,xf:S.xf,tolls:S.tolls,tollU:S.tollU,fpm:S.fpm||{}});
+function applyCfg(c){if(!c)return;S.set={...DEF_SET,...(c.set||{})};if(c.veh)S.veh=c.veh;if(c.hz)S.hz=c.hz;S.hotels=c.hotels||[];S.toll={...DEF_TOLL,...(c.toll||{})};S.cev=c.cev||[];S.hid=c.hid||[];S.pg=c.pg||[];S.fc=c.fc||{};S.xf=c.xf||[];S.tolls=c.tolls||DEF_TOLLS();S.tollU=c.tollU||{};S.fpm=c.fpm||{};rebuildFac()}
 function cacheSave(){try{localStorage.setItem(CK,JSON.stringify({email:S.email,users:USERS.map(u=>({kod:u.id,email:u.e,ad:u.n,rol:u.r,yonetici:!!u.m,muhasebe:!!u.acc,personel:!!u.pm,kisaltma:u.a,renk:u.c})),trips:S.trips,todo:S.todo,cfg:cfgObj(),st:{t:[...SY.trips],o:[...SY.todo],c:SY.cfg}}))}catch(e){}}
 function cacheLoad(){try{return JSON.parse(localStorage.getItem(CK)||'null')}catch(e){return null}}
 function pendingCount(){let n=0;const ids=new Set();for(const t of S.trips){ids.add(t.id);if(SY.trips.get(t.id)!==JSON.stringify(t))n++}for(const id of SY.trips.keys())if(!ids.has(id))n++;const o=new Set();for(const x of S.todo){o.add(x.id);if(SY.todo.get(x.id)!==JSON.stringify(x))n++}for(const id of SY.todo.keys())if(!o.has(id))n++;if(me()&&!me().acc&&SY.ready&&JSON.stringify(cfgObj())!==SY.cfg)n++;return n}
@@ -486,7 +496,7 @@ async function loadAll(){
  setUsers(k.data);const mine=USERS.find(u=>(u.e||'').toLowerCase()===(S.email||'').toLowerCase());S.user=mine?mine.id:null;
  S.trips=t.data.map(r=>r.veri);SY.trips=new Map(t.data.map(r=>[r.id,JSON.stringify(r.veri)]));
  S.todo=o.data.map(r=>r.veri);SY.todo=new Map(o.data.map(r=>[r.id,JSON.stringify(r.veri)]));
- const g=a.data.find(r=>r.id==='genel');if(g){applyCfg(g.veri);SY.cfg=JSON.stringify(cfgObj())}else SY.cfg=null;
+ const yk=a.data.find(r=>r.id==='yakit');if(yk)FPA=yk.veri||{};const g=a.data.find(r=>r.id==='genel');if(g){applyCfg(g.veri);SY.cfg=JSON.stringify(cfgObj())}else SY.cfg=null;
  SY.ready=true;cacheSave();
 }
 let rtCh=null;
@@ -495,7 +505,7 @@ function subscribe(){if(rtCh)return;
  rtCh=sb.channel('saha-degisiklikler')
   .on('postgres_changes',{event:'*',schema:'public',table:'seyahatler'},upd('trips',SY.trips))
   .on('postgres_changes',{event:'*',schema:'public',table:'takipler'},upd('todo',SY.todo))
-  .on('postgres_changes',{event:'*',schema:'public',table:'ayarlar'},p=>{if(p.new&&p.new.id==='genel'){applyCfg(p.new.veri);SY.cfg=JSON.stringify(cfgObj());cacheSave();safeRender()}})
+  .on('postgres_changes',{event:'*',schema:'public',table:'ayarlar'},p=>{if(p.new&&p.new.id==='yakit'){FPA=p.new.veri||{};safeRender();return}if(p.new&&p.new.id==='genel'){applyCfg(p.new.veri);SY.cfg=JSON.stringify(cfgObj());cacheSave();safeRender()}})
   .subscribe();
 }
 let pendR=false;
@@ -520,7 +530,7 @@ function bestOrder(stops){const n=stops.length;if(n<3||n>8)return null;const idx
  const perm=(a,l)=>{if(l===a.length){const k=loopKm(a.map(i=>F[stops[i].f]));if(k<bk-0.01){bk=k;best=a.slice()}return}for(let i=l;i<a.length;i++){[a[l],a[i]]=[a[i],a[l]];perm(a,l+1);[a[l],a[i]]=[a[i],a[l]]}};
  perm(idx,0);return{order:best,km:Math.round(bk)}}
 function routeTip(t){const act=t.stops.filter(s=>s.ok!==0);if(act.length<3||act.length>8||act.length!==t.stops.length)return null;const b=bestOrder(t.stops);if(!b)return null;const cur=Math.round(loopKm(t.stops.map(s=>F[s.f])));return cur-b.km>=5?{save:cur-b.km,order:b.order}:null}
-const calc=t=>{const r0=route(t),o1=Number(t.odo1),o2=Number(t.odo2),real=o1>0&&o2>o1,km=real?o2-o1:r0.km,r={km,h:real?Math.round(km/S.set.spd*10)/10:r0.h,real},v=VH(t.veh);return{...r,fuel:r.km*(Number(v.tl)||0)/100,hotel:(Number(t.nights)||0)*t.ppl.length*nightP(t)}};
+const calc=t=>{const r0=route(t),o1=Number(t.odo1),o2=Number(t.odo2),real=o1>0&&o2>o1,km=real?o2-o1:r0.km,r={km,h:real?Math.round(km/S.set.spd*10)/10:r0.h,real},v=VH(t.veh);return{...r,fuel:r.km*vTl(v)/100,hotel:(Number(t.nights)||0)*t.ppl.length*nightP(t)}};
 const status=t=>t.st==='iptal'?'iptal':t.st==='done'?'done':t.end<TODAY?'late':t.start<=TODAY?'due':'plan';
 const SL={iptal:'İptal edildi',done:'Tamamlandı',plan:'Planlı',due:'Kapatılmayı bekliyor',late:'Kapatılmadı'};
 const me=()=>U[S.user];
@@ -667,7 +677,7 @@ function openHotel(tid,hid){
  <div class="g2"><label class="fld"><span>Şehir / ilçe</span><input id="hc" value="${esc(o.city||'')}"></label><label class="fld"><span>Fiyat bölgesi</span><select id="hz"><option value="">Diğer</option>${S.hz.map(z=>`<option value="${z.id}"${z.id===o.z?' selected':''}>${esc(z.n)}</option>`).join('')}</select></label></div>
  <label class="fld"><span>Adres</span><input id="ha" value="${esc(o.addr||'')}" placeholder="Mahalle, cadde, no"></label>
  <label class="fld"><span>Konum (Google Maps bağlantısı)</span><input id="hm" value="${esc(o.map||'')}" placeholder="https://maps.app.goo.gl/..." inputmode="url"></label>
- <div class="acts"><button class="btn sm ghost" data-a="geo">Bulunduğum konumu kullan</button></div>
+ <div class="acts"><button class="btn sm ghost" data-a="geo">Bulunduğum konumu kullan</button><button class="btn sm" data-a="pick" data-v="hm">Haritadan seç</button></div>
  <label class="fld"><span>Telefon</span><input id="hp" value="${esc(o.ph||'')}" inputmode="tel"></label>
  <label class="fld"><span>Güncel gecelik oda fiyatı (₺, KDV dahil)</span><input id="hpr" type="number" min="0" step="50" value="${t&&Number(t.htp)?t.htp:''}" placeholder="${lastP(o)?'Son: '+lastP(o):''}"></label>
  ${o.pr&&o.pr.length?`<p class="hint">Fiyat geçmişi: ${o.pr.slice().reverse().map(x=>`${tl(x.p)} (${pd(x.d).getDate()} ${MS[pd(x.d).getMonth()]} ${pd(x.d).getFullYear()}, ${esc(U[x.by]?.n.split(' ')[0]||'')})`).join(' · ')}</p>`:''}
@@ -751,6 +761,34 @@ function facView(){
  const nOld=L.filter(f=>R[f.id].old).length;
  return `<div class="row" style="margin:6px 0 4px"><h2 class="sp" style="font-size:30px;margin:0">Fabrikalar</h2>${me().acc?'':'<button class="btn sm" data-a="fxnew">+ Fabrika ekle</button>'}</div><p class="hint">${nOld?`${nOld} fabrikaya ${S.set.gap} günden uzun süredir gidilmedi ve planlı ziyaret yok.`:'Tüm fabrikalar takipte.'} Uyarı süresi Ayarlar'dan değişir.</p>${todoList()}<div style="margin-top:10px">${L.map(f=>{const o=R[f.id],td=S.todo.filter(x=>!x.done&&x.f===f.id).length;return`<button class="fr" data-a="fac" data-v="${f.id}"><i class="dot" style="background:${REG[f.r].c};width:12px;height:12px"></i><span class="sp"><b>${esc(f.n)}</b> <span class="hint">${esc(f.c)}</span><small>${o.last?`Son ziyaret ${pd(o.last).getDate()} ${MS[pd(o.last).getMonth()]} · ${o.ago} gün önce · ${o.n} ziyaret`:'Ziyaret kaydı yok'}${o.next?` · sıradaki ${pd(o.next).getDate()} ${MS[pd(o.next).getMonth()]}`:''}${td?` · ${td} takip bekliyor`:''}</small></span>${o.old?`<span class="gap">${o.ago===null?'Hiç':o.ago+'+ gün'}</span>`:''}</button>`}).join('')}</div>`;
 }
+function loadLeaflet(){if(window.L&&window.L.map)return Promise.resolve();return new Promise((ok,no)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(c);const j=document.createElement('script');j.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';j.onload=ok;j.onerror=no;document.head.appendChild(j)})}
+async function openPick(fid){
+ const inp=document.getElementById(fid);if(!inp)return;
+ const reg=(document.getElementById('fxr')||{}).value;
+ let st=llFrom(inp.value)||(reg?regCenter(reg):null)||{lat:BASE.lat,lng:BASE.lng};
+ const q0=[(document.getElementById(fid==='hm'?'hn':'fxn')||{}).value,(document.getElementById(fid==='hm'?'hc':'fxc')||{}).value].filter(Boolean).join(' ');
+ const w=document.createElement('div');w.id='pick';w.style.cssText='position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;flex-direction:column';
+ w.innerHTML=`<div style="padding:10px 12px;display:flex;gap:6px;align-items:center"><input id="pkq" value="${esc(q0)}" placeholder="Yer ara (fabrika, ilçe, adres)" style="flex:1;min-height:42px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font-size:16px;background:var(--card);color:var(--ink)"><button class="btn sm" id="pks">Ara</button></div>
+ <div id="pkr" style="padding:0 12px"></div><div id="pkm" style="flex:1;min-height:200px"></div>
+ <div style="padding:10px 12px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="hint" id="pkl" style="flex:1 1 100%">Haritaya dokunup iğneyi istediğiniz yere koyun.</span><button class="btn sm ghost" id="pkg">Konumum</button><button class="btn sm ghost" id="pkx">Vazgeç</button><button class="btn" id="pko" style="flex:1">Bu konumu kullan</button></div>`;
+ document.body.appendChild(w);
+ try{await loadLeaflet()}catch(e){w.remove();toast('Harita yüklenemedi. İnternet bağlantısını kontrol edin.');return}
+ const LF=window.L,map=LF.map('pkm',{zoomControl:true}).setView([st.lat,st.lng],llFrom(inp.value)?16:11);
+ LF.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+ const mk=LF.marker([st.lat,st.lng],{draggable:true}).addTo(map);
+ const show=()=>{const p=mk.getLatLng();document.getElementById('pkl').textContent=`Seçilen nokta: ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)} · iğneyi sürükleyebilir ya da haritaya dokunabilirsiniz.`};show();
+ map.on('click',e=>{mk.setLatLng(e.latlng);show()});mk.on('dragend',show);
+ const search=async()=>{const q=document.getElementById('pkq').value.trim();if(!q)return;const R=document.getElementById('pkr');R.innerHTML='<p class="hint">Aranıyor…</p>';
+  try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=tr&q='+encodeURIComponent(q),{headers:{'Accept-Language':'tr'}});const j=await r.json();
+   R.innerHTML=j.length?j.map((x,i)=>`<button class="link" data-i="${i}" style="display:block;text-align:left;margin:4px 0">${esc(x.display_name)}</button>`).join(''):'<p class="hint">Bulunamadı; haritayı kaydırıp elle seçin.</p>';
+   R.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const x=j[+b.dataset.i];map.setView([+x.lat,+x.lon],16);mk.setLatLng([+x.lat,+x.lon]);show();R.innerHTML=''});
+   if(j.length===1){map.setView([+j[0].lat,+j[0].lon],16);mk.setLatLng([+j[0].lat,+j[0].lon]);show();R.innerHTML=''}}catch(e){R.innerHTML='<p class="hint">Arama yapılamadı.</p>'}};
+ document.getElementById('pks').onclick=search;document.getElementById('pkq').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search()}};
+ document.getElementById('pkg').onclick=()=>{try{navigator.geolocation.getCurrentPosition(p=>{const ll=[p.coords.latitude,p.coords.longitude];map.setView(ll,17);mk.setLatLng(ll);show()},()=>toast('Konum alınamadı'),{timeout:8000})}catch(e){toast('Konum alınamadı')}};
+ document.getElementById('pkx').onclick=()=>{map.remove();w.remove()};
+ document.getElementById('pko').onclick=()=>{const p=mk.getLatLng();inp.value='https://www.google.com/maps?q='+p.lat.toFixed(6)+','+p.lng.toFixed(6);map.remove();w.remove();toast('Konum eklendi')};
+ setTimeout(()=>map.invalidateSize(),150);
+}
 let FX=null;
 function openFacEdit(id,fromPlan){
  const f=id?S.xf.find(x=>x.id===id):null;FX={id:id||'',plan:fromPlan?JSON.parse(JSON.stringify(D)):null};MODE='facnew';
@@ -760,7 +798,7 @@ function openFacEdit(id,fromPlan){
  <label class="fld"><span>Fabrika adı</span><input id="fxn" value="${esc(f?.n||'')}" placeholder="Örn. Çanakkale Seramik"></label>
  <div class="g2"><label class="fld"><span>Şehir / ilçe</span><input id="fxc" value="${esc(f?.c||'')}" placeholder="Örn. Çan"></label><label class="fld"><span>Bölge</span><select id="fxr">${Object.entries(REG).map(([k,r])=>`<option value="${k}"${k===r0?' selected':''}>${r.n}</option>`).join('')}</select></label></div>
  <label class="fld"><span>Konum (isteğe bağlı · Google Maps bağlantısı)</span><input id="fxm" value="${esc(f?.map||'')}" placeholder="https://maps.google.com/..." inputmode="url"></label>
- <div class="acts"><button class="btn sm ghost" data-a="fxgeo">Bulunduğum konumu kullan</button></div>
+ <div class="acts"><button class="btn sm ghost" data-a="fxgeo">Bulunduğum konumu kullan</button><button class="btn sm" data-a="pick" data-v="fxm">Haritadan seç</button></div>
  <p class="hint">Konum girilmezse şehir adından bulunur; mesafe ve bütçe hesabı buna göre yapılır.</p>
  <div class="acts" style="margin-top:14px"><button class="btn" data-a="fxsave">${fromPlan?'Kaydet ve plana ekle':'Kaydet'}</button>${f?`<button class="btn ghost del" data-a="fxdel" data-v="${f.id}">Sil</button>`:''}</div></div></div>`;
 }
@@ -884,7 +922,7 @@ function tripPage(){
  <table><tr><th>Kalem</th><th class="r">Gerçek (fiş)</th><th class="r">Tahmini</th></tr>
  ${row('yakit',c.fuel)}${row('otel',c.hotel)}${row('yemek',budget(t).meal)}${row('yol',tollOf(t.reg)||null)}${row('diger',null)}
  <tr><td><b>Toplam</b></td><td class="r"><b>${tl(tot)}</b></td><td class="r">${tl(budget(t).tot)}</td></tr></table>
- <p class="hint">Günlük ortalama ${tl(tot/days)}${c.km?` · 100 km başına yakıt ${tl((by.yakit||0)/c.km*100)} (araç ortalaması ${tl(VH(t.veh).tl)})`:''}${(by.yemek&&pp)?` · yemek kişi başı günlük ${tl(by.yemek/pp/days)}`:''}</p></section>`;
+ <p class="hint">Günlük ortalama ${tl(tot/days)}${c.km?` · 100 km başına yakıt ${tl((by.yakit||0)/c.km*100)} (araç ortalaması ${tl(vTl(VH(t.veh)))})`:''}${(by.yemek&&pp)?` · yemek kişi başı günlük ${tl(by.yemek/pp/days)}`:''}</p></section>`;
 }
 function canView(D){
  if(!D.CX.length)return'';
@@ -908,7 +946,7 @@ function repView(){
  h+=`<div class="cost"><div><span>Yakıt + elektrik</span><b>${tl(t.fuel)}</b></div><div><span>Otel (tahmini)</span><b>${tl(t.hotel)}</b></div><div class="tot"><span>Toplam (tahmini)</span><b>${tl(t.fuel+t.hotel)}</b></div></div>`+expView(D)+canView(D);
  h+=`<section class="rp"><h3>Firma bazında</h3><table><tr><th>Firma</th><th class="r">Seyahat</th><th class="r">Km</th><th class="r">Yakıt</th><th class="r">Otel</th><th class="r">Toplam</th></tr>${['N','S'].map(k=>{const o=D.co[k];return`<tr><td><span class="badge c-${k}">${COMP[k]}</span></td><td class="r">${nf1.format(o.n)}</td><td class="r">${nf.format(o.km)}</td><td class="r">${tl(o.fuel)}</td><td class="r">${tl(o.hotel)}</td><td class="r"><b>${tl(o.fuel+o.hotel)}</b></td></tr>`}).join('')}</table><p class="hint">Ortak seyahatlerde km, yakıt ve otel, seyahatte girilen orana göre bölünür (varsayılan %50).</p></section>`;
  h+=`<section class="rp"><h3>Kişi bazında</h3><table class="stack"><thead><tr><th>Kişi</th><th class="r">Seyahat</th><th class="r">Sahada gün</th><th class="r">Gece</th><th class="r">Km</th><th class="r">Yol saati</th></tr></thead><tbody>${Object.entries(D.per).sort((a,b)=>b[1].km-a[1].km).map(([p,o])=>`<tr><td><b>${esc(U[p].n)}</b><div class="bar"><i style="width:${o.km/mx*100}%"></i></div></td><td class="r">${o.n}</td><td class="r">${o.d}</td><td class="r">${o.ni}</td><td class="r">${nf.format(o.km)}</td><td class="r">${nf1.format(o.h)}</td></tr>`).join('')||'<tr><td colspan="6">Kayıt yok</td></tr>'}</tbody></table></section>`;
- h+=`<section class="rp"><h3>Araç bazında</h3><table class="stack"><thead><tr><th>Araç</th><th class="r">Km</th><th class="r">₺ / 100 km</th><th class="r">Maliyet</th></tr></thead><tbody>${Object.entries(D.veh).map(([v,o])=>`<tr><td>${esc(vName(VH(v)))}</td><td class="r">${nf.format(o.km)}</td><td class="r">${tl(VH(v).tl)}</td><td class="r">${tl(o.cost)}</td></tr>`).join('')||'<tr><td colspan="4">Kayıt yok</td></tr>'}</tbody></table></section>`;
+ h+=`<section class="rp"><h3>Araç bazında</h3><table class="stack"><thead><tr><th>Araç</th><th class="r">Km</th><th class="r">₺ / 100 km</th><th class="r">Maliyet</th></tr></thead><tbody>${Object.entries(D.veh).map(([v,o])=>`<tr><td>${esc(vName(VH(v)))}</td><td class="r">${nf.format(o.km)}</td><td class="r">${tl(vTl(VH(v)))}</td><td class="r">${tl(o.cost)}</td></tr>`).join('')||'<tr><td colspan="4">Kayıt yok</td></tr>'}</tbody></table></section>`;
  h+=`<section class="rp"><h3>Fabrika ve bölge</h3><table><tr><th>Fabrika</th><th class="r">Ziyaret</th></tr>${Object.entries(D.fac).sort((a,b)=>b[1]-a[1]).map(([f,n])=>`<tr><td>${esc(F[f].n)} <span class="hint">${esc(F[f].c)}</span></td><td class="r">${n}</td></tr>`).join('')||'<tr><td colspan="2">Kayıt yok</td></tr>'}</table><p class="hint">${Object.entries(D.reg).map(([r,o])=>`${REG[r].n}: ${o.n} sefer, ${nf.format(o.km)} km`).join(' · ')}</p></section>`;
  h+=`<section class="rp"><h3>Seyahat listesi</h3><div class="scroll"><table class="stack"><thead><tr><th>Tarih</th><th>Bölge</th><th>Duraklar</th><th>Kişiler</th><th>Firma</th><th class="r">Km</th><th class="r">Saat</th><th class="r">Gece</th><th>Özet not</th></tr></thead><tbody>${D.T.map(t=>{const c=calc(t);return`<tr><td>${fmtR(t)}</td><td>${REG[t.reg].n}</td><td>${t.stops.map(s=>esc(F[s.f].n)).join(', ')}</td><td>${t.ppl.map(p=>esc(U[p].n)).join(', ')}</td><td>${COMP[t.co]}</td><td class="r">${nf.format(c.km)}</td><td class="r">${nf1.format(c.h)}</td><td class="r">${t.nights}</td><td>${esc(t.note)}</td></tr>`}).join('')||'<tr><td colspan="9">Kayıt yok</td></tr>'}</tbody></table></div></section>`;
  h+=`<div class="acts" style="margin-top:14px"><button class="btn" data-a="copy" data-dl="1">Excel'e indir</button><button class="btn ghost" data-a="copy">Kopyala</button></div><p class="hint"></p>`;
@@ -916,8 +954,23 @@ function repView(){
  return h;
 }
 
+function fuelCard(){
+ const row=(k,n,u)=>{const f=fuelP(k);return`<div class="hrow hz"><span style="font-weight:600">${n}</span><input type="number" step="0.01" min="0" data-fp="${k}" value="${Number(f.p).toFixed(2)}" aria-label="${n} fiyatı"><span class="hint">₺/${u}</span></div><p class="hint" style="margin:2px 0 6px">${f.d?pd(f.d).getDate()+' '+MS[pd(f.d).getMonth()]+' '+pd(f.d).getFullYear():''}${f.src?' · '+esc(f.src):''}</p>`};
+ return `<div class="card" style="margin-top:12px"><h3 style="font-size:20px">Yakıt ve şarj fiyatları</h3><p class="hint">Benzin ve motorin fiyatları her sabah otomatik güncellenir. Elle bir fiyat yazarsanız, daha yeni otomatik fiyat gelene kadar o kullanılır.</p>
+ ${row('benzin','Benzin','L')}${row('dizel','Motorin','L')}${row('ev','Elektrik (şarj)','kWh')}</div>`;
+}
+function tollCard(){
+ return `<div class="card" style="margin-top:12px"><h3 style="font-size:20px">Otoyol ve köprü</h3>
+ <p class="hint">Gerçek ödediğiniz güncel fiyatları buraya yazın; plan bütçeleri hemen yeni fiyatla hesaplanır. Değişiklik herkese yansır, kimin ne zaman güncellediği görünür.</p>
+ <div class="fld"><span>Köprü ve otoyol fiyatları (otomobil, ₺)</span></div>
+ ${S.tolls.map(o=>`<input data-tl="${o.id}" data-tf="n" value="${esc(o.n)}" placeholder="Köprü / otoyol adı" aria-label="Ad" style="width:100%;min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:2px 8px;font-size:15px;margin-top:10px"><div class="hrow hz" style="margin-top:6px"><span class="hint">Fiyat (₺)</span><input type="number" min="0" step="5" data-tl="${o.id}" data-tf="p" value="${o.p}" aria-label="Fiyat"><button class="ib" data-a="tldel" data-v="${o.id}" aria-label="Sil">×</button></div><p class="hint" style="margin:2px 0 6px">Son güncelleme: ${whoWhen(o)}</p>`).join('')}
+ <button class="btn sm ghost" data-a="tladd">+ Köprü / otoyol ekle</button>
+ <div class="fld" style="margin-top:14px"><span>Bölgeye göre gidiş-dönüş toplam (bütçede kullanılır)</span></div>
+ ${Object.entries(REG).map(([k,r])=>{const av=tollAvg(k);return`<div class="hrow hz"><span style="font-weight:600">${esc(r.n)}</span><input type="number" min="0" step="50" data-toll="${k}" value="${tollOf(k)}" aria-label="${esc(r.n)} otoyol"><span></span></div><p class="hint" style="margin:2px 0 6px">Son güncelleme: ${whoWhen(S.tollU[k])}${av&&av!==tollOf(k)?` · Fişlerden ortalama ${tl(av)} · <button class="link" data-a="tollapply" data-v="${k}">Bunu kullan</button>`:''}</p>`}).join('')}</div>`;
+}
 function setView(){
  const s=S.set;
+ if(!me().m)return `<h2 style="font-size:30px;margin:6px 0 4px">Ayarlar</h2><p class="hint">Köprü ve otoyol fiyatlarını buradan güncelleyebilirsiniz. Diğer ayarları yöneticiler değiştirir.</p>${tollCard()}`;
  return `<h2 style="font-size:30px;margin:6px 0 4px">Ayarlar</h2><p class="hint">Fiyatlar örnek; kendi değerlerinizi girin, raporlar hemen güncellenir.</p>
  <div class="card" style="margin-top:12px"><h3 style="font-size:20px">Maliyet ve yol</h3><div class="g2">
  <label class="fld"><span>Diğer bölgeler otel (₺/gece)</span><input type="number" step="50" data-s="hotel" value="${s.hotel}"></label>
@@ -925,12 +978,11 @@ function setView(){
  <label class="fld"><span>Yol katsayısı (kuş uçuşu → karayolu)</span><input type="number" step="0.05" data-s="rf" value="${s.rf}"></label>
  <label class="fld"><span>"Uzun süredir gidilmedi" uyarısı (gün)</span><input type="number" min="1" data-s="gap" value="${s.gap}"></label>
  <p class="hint">Mesafe, fabrika konumlarından yaklaşık hesaplanır. Göstergeden km girilirse gerçek km kullanılır.</p></div>
- <div class="card" style="margin-top:12px"><h3 style="font-size:20px">Araçlar</h3><p class="hint">100 km'de ortalama yakıt/şarj maliyeti. Gerçek veriler geldikçe güncelleyin; raporlar hemen yeniden hesaplanır.</p>${S.veh.map((v,i)=>`<label class="fld"><span>${esc(vName(v))}: ₺ / 100 km</span><input type="number" step="10" data-v="${i}" value="${v.tl}"></label>`).join('')}</div>
+ ${fuelCard()}
+ <div class="card" style="margin-top:12px"><h3 style="font-size:20px">Araçlar</h3><p class="hint">Tüketimler modelin ortalama değerinden otomatik gelir; maliyet = tüketim × güncel yakıt fiyatı. Kendi ortalamanızı biliyorsanız yazabilirsiniz.</p>${S.veh.map((v,i)=>`<label class="fld"><span>${esc(vName(v))} · ${unitOf(v)} / 100 km → ${tl(vTl(v))} / 100 km</span><input type="number" step="0.1" min="0" data-v="${i}" value="${nf1.format(vCons(v)).replace(',','.')}"></label>`).join('')}</div>
  <div class="card" style="margin-top:12px"><h3 style="font-size:20px">Fabrikalar</h3><table class="stack" style="margin-top:8px"><thead><tr><th>Fabrika</th><th>Bölge</th><th class="r">Eskişehir'den</th></tr></thead><tbody>${FAC.map(f=>{const km=Math.round(hav(BASE,f)*S.set.rf);return`<tr><td><b>${esc(f.n)}</b> <span class="hint">${esc(f.c)}</span></td><td>${REG[f.r].n}</td><td class="r">${km} km · ${nf1.format(km/S.set.spd)} sa</td></tr>`}).join('')}</tbody></table><p class="hint">Yeni fabrika "Fabrika" sekmesinden ya da plan yaparken eklenir.</p></div>
  <div class="card" style="margin-top:12px"><h3 style="font-size:20px">Kullanıcılar</h3>${USERS.map(u=>`<div class="row" style="padding:6px 0"><span class="av" style="background:${u.c};color:#fff">${ini(u.n)}</span><span class="sp"><b>${esc(u.n)}</b><br><span class="hint">${u.r}</span><br><small class="hint">${u.e?esc(u.e):'<i>e-posta bekleniyor</i>'}</small></span></div>`).join('')}<p class="hint">Yeni kullanıcı veritabanı panelinden eklenir.</p></div>
- <div class="card" style="margin-top:12px"><h3 style="font-size:20px">Otoyol ve köprü (gidiş-dönüş)</h3><p class="hint">Bütçede bölgeye göre kullanılır. Başlangıç değerleri kabadır; HGS ekstrenize göre düzeltin. Fişler girildikçe bölge ortalaması altta görünür.</p>
- ${Object.entries(REG).map(([k,r])=>{const av=tollAvg(k);return`<div class="hrow hz"><span style="font-weight:600">${esc(r.n)}</span><input type="number" step="50" data-toll="${k}" value="${tollOf(k)}" aria-label="${esc(r.n)} otoyol"><span></span></div>${av&&av!==tollOf(k)?`<p class="hint" style="margin:2px 0 0">Fişlerden ortalama ${tl(av)} · <button class="link" data-a="tollapply" data-v="${k}">Bunu kullan</button></p>`:''}`}).join('')}
- <p class="hint">Güncel tarifeden referans (otomobil, tek yön): Osmangazi Köprüsü 1.170 ₺, 1915 Çanakkale Köprüsü 1.170 ₺, İstanbul–İzmir otoyolu tam güzergâh köprü dahil 2.895 ₺.</p></div>
+ ${tollCard()}
  <div class="card" style="margin-top:12px"><h3 style="font-size:20px">Otel fiyatları (bölgeye göre)</h3><p class="hint">Oteller değiştiği için bölge bazında ortalama gecelik oda fiyatı kullanılır. Her kişi ayrı odada kalır: maliyet = gece × kişi × fiyat. Listede olmayan yerler için yukarıdaki "diğer bölgeler" fiyatı geçerli.</p>
  ${S.hz.map(o=>{const L=S.hotels.filter(x=>x.z===o.id&&lastP(x)),av=L.length?Math.round(L.reduce((a,x)=>a+lastP(x),0)/L.length):0;return`<div class="hrow hz"><input data-hzid="${o.id}" data-hf="n" value="${esc(o.n)}" placeholder="Konaklama bölgesi" aria-label="Bölge adı"><input type="number" step="50" data-hzid="${o.id}" data-hf="p" value="${o.p}" aria-label="Gecelik fiyat"><button class="ib" data-a="delhz" data-v="${o.id}" aria-label="Sil">×</button></div>${av&&av!==o.p?`<p class="hint" style="margin:2px 0 0">Rehberdeki son fiyatların ortalaması ${tl(av)} · <button class="link" data-a="hzapply" data-v="${o.id}">Bunu kullan</button></p>`:''}`}).join('')}
  <div class="acts" style="margin-top:10px"><button class="btn sm ghost" data-a="addhz">+ Bölge fiyatı ekle</button></div>
@@ -965,8 +1017,8 @@ function render(){
  if(!S.user){app.innerHTML=loginView();document.getElementById('layer').innerHTML='';return}
  const u=me();
  const tabs=u.acc?[['rep',u.pm?'Personel ve masraf':'Masraf raporu',IC.rep]]:[['cal','Takvim',IC.cal],['list','Seyahat',IC.list],['fis','Fişler',IC.fis],['fab','Fabrika',IC.fab],['urun','Ürün',IC.urun],['rep','Rapor',IC.rep]];if(u.acc)S.tab='rep';
- if(!u.m&&S.tab==='set')S.tab='cal';
- app.innerHTML=`<header class="top"><button class="home" data-a="home" aria-label="Ana sayfaya dön">${LOGOS}<span class="brand">Saha Takvimi<small>Smaltochimica · Navasera</small>${S.tab!==(u.acc?'rep':'cal')||S.cal!=='ay'||S.sel?'<span class="hm">‹ Ana sayfa</span>':''}</span></button><div class="who"><b>${esc(u.n)}</b><button class="link" data-a="acct">Hesabım</button></div>${u.acc?'':(()=>{const n=notifs().length;return`<button class="bell" data-a="notif" aria-label="Hatırlatmalar">${IC.bell}${n?`<b>${n}</b>`:''}</button>`})()}${u.m?`<button class="gear" data-a="tab" data-v="set" aria-label="Ayarlar">${IC.set}</button>`:''}</header>
+ if(u.acc&&S.tab==='set')S.tab='rep';
+ app.innerHTML=`<header class="top"><button class="home" data-a="home" aria-label="Ana sayfaya dön">${LOGOS}<span class="brand">Saha Takvimi<small>Smaltochimica · Navasera</small>${S.tab!==(u.acc?'rep':'cal')||S.cal!=='ay'||S.sel?'<span class="hm">‹ Ana sayfa</span>':''}</span></button><div class="who"><b>${esc(u.n)}</b><button class="link" data-a="acct">Hesabım</button></div>${u.acc?'':(()=>{const n=notifs().length;return`<button class="bell" data-a="notif" aria-label="Hatırlatmalar">${IC.bell}${n?`<b>${n}</b>`:''}</button>`})()}${u.acc?'':`<button class="gear" data-a="tab" data-v="set" aria-label="Ayarlar">${IC.set}</button>`}</header>
  ${S.off?`<div class="offb"><b>Sinyal yok.</b> Çalışmaya devam edebilirsiniz; ${S.q?S.q+' kayıt':'girdikleriniz'} telefonda bekliyor, bağlantı gelince otomatik gönderilecek.</div>`:''}
  <main>${S.tab==='cal'?calView():S.tab==='list'?listView():S.tab==='fab'?facView():S.tab==='urun'?prView():S.tab==='fis'?fisView():S.tab==='trip'?tripPage():S.tab==='rep'?repView():setView()}</main>
  ${u.acc||S.tab==='trip'||S.tab==='fis'?'':'<button class="btn fab" data-a="new">+ Ziyaret planla</button>'}
@@ -1002,7 +1054,7 @@ function drawPlan(){
  ${(()=>{const W=allEv().filter(x=>x.k!=='f'&&x.s<=D.end&&x.e>=D.start);return W.length?`<div class="warn"><b>Dikkat:</b> bu tarihler ${W.map(x=>esc(x.n)+' ('+evDate(x)+')').join(', ')} ile çakışıyor. Fabrika açık mı, teyit edin.</div>`:''})()}
  ${(()=>{const b=budget(D),v=VH(D.veh);return`<div class="budget"><h3>Tahmini bütçe</h3>
  <div class="brow"><span>Yol<small>Eskişehir → ${legs(D).map(l=>`${esc(l.n)} (${l.km} km)`).join(' → ')}</small></span><b>${nf.format(b.km)} km · ${nf1.format(b.h)} sa</b></div>${(()=>{const r=routeTip(D);return r?`<div class="warn" style="margin:6px 0">Daha kısa sıra var: ${r.order.map(i=>esc(F[D.stops[i].f].n)).join(' → ')} · yaklaşık ${r.save} km daha az. <button class="link" data-a="ropt">Bu sırayı kullan</button></div>`:''})()}
- <div class="brow"><span>Yakıt / şarj<small>${esc(v.n)} · ${tl(v.tl)} / 100 km</small></span><b>${tl(b.fuel)}</b></div>
+ <div class="brow"><span>Yakıt / şarj<small>${esc(v.n)} · ${nf1.format(vCons(v))} ${unitOf(v)} × ${Number(fuelP(v.t==='ev'?'ev':v.t==='dizel'?'dizel':'benzin').p).toFixed(2).replace('.',',')} ₺ = ${tl(vTl(v))} / 100 km</small></span><b>${tl(b.fuel)}</b></div>
  <div class="brow"><span>Otoyol / köprü<small>${b.toll?esc(REG[D.reg].n)+' bölgesi gidiş-dönüş tahmini':'Bu bölgede ücretli yol yok'}</small></span><b>${tl(b.toll)}</b></div>
  ${D.nights>0?`<div class="brow"><span>Otel<small>${D.nights} gece × ${b.pp} kişi × ${tl(b.np)} · ${esc(b.nsrc)}</small></span><b>${tl(b.hotel)}</b></div>`:''}
  <div class="brow"><span>Yemek<small>${b.days} gün × ${b.pp} kişi × ${tl(b.mv)} · ${esc(b.msrc)}</small></span><b>${tl(b.meal)}</b></div>
@@ -1090,9 +1142,11 @@ document.addEventListener('change',e=>{
  if(el.id==='camf'){const f=el.files&&el.files[0];if(!f)return;const img=new Image();img.onload=()=>{const s=Math.min(1,900/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);EXI=c.toDataURL('image/jpeg',.6);URL.revokeObjectURL(img.src);EXD=1;EXO=1;EXF={t:EXF.t||'yakit',a:'',n:'',d:TODAY};render()};img.onerror=()=>toast('Fotoğraf okunamadı');img.src=URL.createObjectURL(f);return}
  if(el.dataset.a==='rep'){S.rep=el.value;render();return}
  if(el.dataset.s){S.set[el.dataset.s]=Number(el.value)||0;save();toast('Kaydedildi');return}
- if(el.dataset.toll){S.toll[el.dataset.toll]=Number(el.value)||0;save();toast('Kaydedildi');return}
+ if(el.dataset.toll){S.toll[el.dataset.toll]=Math.max(0,Number(el.value)||0);S.tollU[el.dataset.toll]={d:TODAY,by:S.user};save();render();toast('Kaydedildi');return}
+ if(el.dataset.tl){const o=S.tolls.find(x=>x.id===el.dataset.tl);if(o){if(el.dataset.tf==='p')o.p=Math.max(0,Number(el.value)||0);else o.n=el.value.trim();o.d=TODAY;o.by=S.user;save();render();toast('Kaydedildi')}return}
  if(el.dataset.hzid){const o=HZ(el.dataset.hzid);if(o){o[el.dataset.hf]=el.dataset.hf==='p'?Number(el.value)||0:el.value;save();toast('Kaydedildi')}return}
- if(el.closest('#app')&&el.dataset.v!==undefined&&el.type==='number'){S.veh[+el.dataset.v].tl=Number(el.value)||0;save();toast('Kaydedildi')}
+ if(el.closest('#app')&&el.dataset.v!==undefined&&el.type==='number'){S.veh[+el.dataset.v].c=Number(el.value)||0;save();render();toast('Kaydedildi')}
+ if(el.dataset.fp){const k=el.dataset.fp,p=Number(el.value)||0;S.fpm=S.fpm||{};if(p>0)S.fpm[k]={p,d:TODAY,src:'Elle: '+(U[S.user]?.n||''),by:S.user};else delete S.fpm[k];save();render();toast('Kaydedildi');return}
 });
 
 document.addEventListener('click',async e=>{
@@ -1155,7 +1209,9 @@ document.addEventListener('click',async e=>{
   case'olks':OLK.scope=v;openOlk();break;
   case'olkdl':dlFile('saha-takvimi-'+S.user+'.ics',buildICS(S.user,OLK.scope,OLK.ev),'text/calendar;charset=utf-8');toast('Takvim dosyası indirildi');break;
   case'olkcopy':try{await navigator.clipboard.writeText(v);toast('Bağlantı kopyalandı')}catch(err){toast('Kopyalanamadı; bağlantıyı seçip kopyalayın')}break;
-  case'tollapply':S.toll[v]=tollAvg(v);save();render();toast('Güncellendi');break;
+  case'tollapply':S.toll[v]=tollAvg(v);S.tollU[v]={d:TODAY,by:S.user};save();render();toast('Güncellendi');break;
+  case'tladd':S.tolls.push({id:'tl'+Date.now().toString(36),n:'',p:0,d:TODAY,by:S.user});save();render();break;
+  case'tldel':S.tolls=S.tolls.filter(x=>x.id!==v);save();render();toast('Silindi');break;
   case'hedit':openHotel(null,v);break;
   case'hnew':openHotel(null,'__new');break;
   case'geo':{const m=document.getElementById('hm');try{navigator.geolocation.getCurrentPosition(p=>{m.value='https://www.google.com/maps?q='+p.coords.latitude.toFixed(6)+','+p.coords.longitude.toFixed(6);toast('Konum eklendi')},()=>toast('Konum alınamadı. Konum iznini açın ya da harita bağlantısını yapıştırın.'),{timeout:8000})}catch(err){toast('Konum alınamadı')}break}
@@ -1206,6 +1262,7 @@ document.addEventListener('click',async e=>{
   case'fac':openFac(v);break;
   case'plantodo':{const x=S.todo.find(y=>y.id===v);close();openPlan(null,x.d>=TODAY?x.d:TODAY);D.reg=F[x.f].r;D.hz=hzDef(D.reg);D.stops=[{f:x.f,d:D.start,ok:1}];D.todo=x.id;drawPlan();break}
   case'planfac':{close();openPlan(null);D.reg=F[v].r;D.hz=hzDef(D.reg);D.stops=[{f:v,d:D.start,ok:1}];drawPlan();break}
+  case'pick':openPick(v);break;
   case'fxnew':openFacEdit('',false);break;
   case'fxedit':openFacEdit(v,false);break;
   case'fxplan':openFacEdit('',true);break;
