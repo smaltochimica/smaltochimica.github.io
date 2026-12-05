@@ -982,12 +982,14 @@ function fuelCard(){
  return `<div class="card" style="margin-top:12px"><h3 style="font-size:20px">Yakıt ve şarj fiyatları</h3><p class="hint">${FPA.benzin?'Benzin ve motorin fiyatları her sabah otomatik güncellenir. Elle bir fiyat yazarsanız, daha yeni otomatik fiyat gelene kadar o kullanılır.':'Fiyat değiştiğinde buradan güncelleyin; tüm plan bütçeleri yeni fiyatla hesaplanır.'}</p>
  ${row('benzin','Benzin','L')}${row('dizel','Motorin','L')}${row('ev','Elektrik (şarj)','kWh')}</div>`;
 }
-const KUT={busy:false,ans:null,hist:null,books:null,q:''};
+const KUT={busy:false,ans:null,hist:null,books:null,q:'',adm:false,user:null};
 const kfmt=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^#+\s*(.+)$/gm,'<b>$1</b>');
 const kbadge=k=>k==='kutuphane'?'<span class="kbad">📚 Kütüphaneden</span>':`<span class="kbad w">🔎 Kütüphane dışı · Fable 5.2${k==='fable-internetsiz'?' (internet doğrulaması yapılamadı)':''}</span>`;
 async function kutLoad(){
+ KUT.user=S.user;
  try{const r=await sb.rpc('kutuphane_gecmis');KUT.hist=r.error?[]:r.data;
-  const b=await sb.rpc('kutuphane_kitaplar');KUT.books=b.error?null:b.data}catch(e){KUT.hist=KUT.hist||[]}
+  const b=await sb.rpc('kutuphane_kitaplar');KUT.books=b.error?null:b.data;
+  const y=await sb.rpc('kut_yetki');KUT.adm=!y.error&&!!y.data}catch(e){KUT.hist=KUT.hist||[]}
  if(S.tab==='kut')safeRender();
 }
 const knorm=t=>String(t||'').toLocaleLowerCase('tr').replace(/\u0131/g,'i').replace(/\u015f/g,'s').replace(/\u011f/g,'g').replace(/\u00fc/g,'u').replace(/\u00f6/g,'o').replace(/\u00e7/g,'c').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
@@ -1013,26 +1015,26 @@ async function kitapOku(file,say){
  return{kitap:ad,bolumler:B};
 }
 function kutView(){
- if(KUT.hist===null){KUT.hist=[];kutLoad()}
+ if(KUT.user!==S.user){KUT.user=S.user;KUT.adm=false;KUT.books=null;KUT.ans=null;KUT.hist=[];kutLoad()}
  const a=KUT.ans;
  return `<h2 style="font-size:30px;margin:6px 0 4px">NavaData</h2><p class="hint">Şirket bilgi kütüphanesi. Sorunuzu yazın ya da söyleyin: önce kütüphanedeki kitaplarda aranır; orada yoksa Claude Fable 5.2 cevaplar ve internetten doğrular.</p>
  <div class="card" style="margin-top:10px"><div class="mic"><button data-a="kmic" id="micb" aria-label="Sesli soru">${IC.mic}</button><p id="micp">Mikrofona basıp sorunuzu söyleyin.</p></div>
  <textarea id="kq" data-k="note" placeholder="Örn. Porselen karo masse çamurunda viskozite neden yükselir, nasıl düşürülür?" style="margin-top:8px;min-height:90px;width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:8px 10px;font-size:16px">${esc(KUT.q)}</textarea>
  <div class="acts" style="margin-top:10px"><button class="btn" data-a="kask"${KUT.busy?' disabled':''}>${KUT.busy?'Kitaplar taranıyor…':'Sor'}</button></div>
  ${KUT.busy?'<p class="hint">Cevap 20–60 saniye sürebilir; sayfayı kapatmayın.</p>':''}</div>
- ${a?`<div class="card" style="margin-top:12px">${a.hata?`<p class="warn">${esc(a.hata)}</p>`:`${kbadge(a.kaynak)}<p class="hint" style="margin:0 0 6px"><b>${esc(a.soru)}</b></p><div class="kans">${kfmt(a.cevap)}</div>${a.kitaplar&&a.kitaplar.length?`<p class="hint" style="margin-top:8px">Kaynak kitap: ${a.kitaplar.map(esc).join(' · ')}</p>`:''}${a.linkler&&a.linkler.length?`<p class="hint" style="margin-top:8px">Doğrulama kaynakları:<br>${a.linkler.map(l=>`<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}</a>`).join('<br>')}</p>`:''}${a.kaynak!=='kutuphane'?'<p class="hint" style="margin-top:8px">Bu cevap şirket kitaplarından değil; proses değerlerini fabrikada denemeyle teyit edin.</p>':''}`}</div>`:''}
- ${KUT.hist&&KUT.hist.length?`<h3 style="font-size:20px;margin:18px 0 6px">Son sorular</h3>${KUT.hist.map(h=>`<details class="card" style="margin-top:8px"><summary style="cursor:pointer"><b>${esc(h.soru)}</b><br><span class="hint">${esc(U[h.kod]?.n||'')} · ${new Date(h.tarih).toLocaleDateString('tr-TR')} · ${h.kaynak==='kutuphane'?'📚 kütüphane':'🔎 Fable 5.2'}</span></summary><div class="kans" style="margin-top:8px">${kfmt(h.cevap||'')}</div>${h.kitaplar?`<p class="hint" style="margin-top:6px">Kaynak kitap: ${esc(h.kitaplar)}</p>`:''}</details>`).join('')}`:''}
+ ${a?`<div class="card" style="margin-top:12px">${a.hata?`<p class="warn">${esc(a.hata)}</p>`:`${kbadge(a.kaynak)}<p class="hint" style="margin:0 0 6px"><b>${esc(a.soru)}</b></p><div class="kans">${kfmt(a.cevap)}</div>${KUT.adm&&a.kitaplar&&a.kitaplar.length?`<p class="hint" style="margin-top:8px">Kaynak kitap: ${a.kitaplar.map(esc).join(' · ')}</p>`:''}${a.linkler&&a.linkler.length?`<p class="hint" style="margin-top:8px">Doğrulama kaynakları:<br>${a.linkler.map(l=>`<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}</a>`).join('<br>')}</p>`:''}${a.kaynak!=='kutuphane'?'<p class="hint" style="margin-top:8px">Bu cevap şirket kitaplarından değil; proses değerlerini fabrikada denemeyle teyit edin.</p>':''}`}</div>`:''}
+ ${KUT.hist&&KUT.hist.length?`<h3 style="font-size:20px;margin:18px 0 6px">Son sorular</h3>${KUT.hist.map(h=>`<details class="card" style="margin-top:8px"><summary style="cursor:pointer"><b>${esc(h.soru)}</b><br><span class="hint">${esc(U[h.kod]?.n||'')} · ${new Date(h.tarih).toLocaleDateString('tr-TR')} · ${h.kaynak==='kutuphane'?'📚 kütüphane':'🔎 Fable 5.2'}</span></summary><div class="kans" style="margin-top:8px">${kfmt(h.cevap||'')}</div>${KUT.adm&&h.kitaplar?`<p class="hint" style="margin-top:6px">Kaynak kitap: ${esc(h.kitaplar)}</p>`:''}</details>`).join('')}`:''}
  ${me().acc?'':klasor('kitap')}${me().acc?'':klasor('msds')}`;
 }
 function klasor(tur){
- const B=(KUT.books||[]).filter(b=>(b.tur||'kitap')===tur&&(me().m||(b.ekleyen===S.user&&!b.onayli)));
+ const B=(KUT.books||[]).filter(b=>(b.tur||'kitap')===tur&&(KUT.adm||(b.ekleyen===S.user&&!b.onayli)));
  const ms=tur==='msds';
  return `<h3 style="font-size:20px;margin:18px 0 6px">${ms?'Hammaddeler (güvenlik formu)':'Kitaplar'}</h3><div class="card">
- ${B.length?B.map(b=>`<div style="margin:8px 0;border-bottom:1px solid var(--line);padding-bottom:8px"><div class="row"><span class="sp"><b>${esc(b.kitap)}</b> <span class="hint">${b.bolum} bölüm · ${b.onayli?'kütüphanede':'onay bekliyor'}${me().m&&b.ekleyen&&b.ekleyen!==S.user?' · '+esc(U[b.ekleyen]?.n||b.ekleyen):''}</span></span>${!b.onayli&&me().m?`<button class="btn sm" data-a="konay" data-v="${esc(b.kitap)}">Onayla</button>`:''}<button class="btn sm ghost del" data-a="kdel" data-v="${esc(b.kitap)}">Sil</button></div>
-  ${ms&&me().m?`<div class="acts" style="margin-top:6px"><button class="btn sm ghost" data-a="hprofil" data-v="${esc(b.kitap)}"${KUT.pro===b.kitap?' disabled':''}>${KUT.pro===b.kitap?'İnceleniyor…':(b.profil?'Yeniden incele':'Kullanım alanlarını çıkar')}</button></div>`:''}
-  ${b.profil?`<details style="margin-top:6px"><summary class="hint" style="cursor:pointer">Kullanım özeti</summary><div class="kans" style="margin-top:6px">${kfmt(b.profil)}</div></details>`:''}</div>`).join(''):`<p class="hint">${ms?(me().m?'Henüz hammadde formu eklenmedi.':'Eklediğiniz formlar burada görünür.'):(me().m?'Onay bekleyen kitap yok.':'Eklediğiniz kitaplar burada görünür.')}</p>`}
+ ${B.length?B.map(b=>`<div style="margin:8px 0;border-bottom:1px solid var(--line);padding-bottom:8px"><div class="row"><span class="sp"><b>${esc(b.kitap)}</b> <span class="hint">${b.bolum} bölüm · ${b.onayli?'kütüphanede':'onay bekliyor'}${KUT.adm&&b.ekleyen&&b.ekleyen!==S.user?' · '+esc(U[b.ekleyen]?.n||b.ekleyen):''}</span></span>${!b.onayli&&KUT.adm?`<button class="btn sm" data-a="konay" data-v="${esc(b.kitap)}">Onayla</button>`:''}<button class="btn sm ghost del" data-a="kdel" data-v="${esc(b.kitap)}">Sil</button></div>
+  ${ms&&KUT.adm?`<div class="acts" style="margin-top:6px"><button class="btn sm ghost" data-a="hprofil" data-v="${esc(b.kitap)}"${KUT.pro===b.kitap?' disabled':''}>${KUT.pro===b.kitap?'İnceleniyor…':(b.profil?'Yeniden incele':'Kullanım alanlarını çıkar')}</button></div>`:''}
+  ${b.profil?`<details style="margin-top:6px"><summary class="hint" style="cursor:pointer">Kullanım özeti</summary><div class="kans" style="margin-top:6px">${kfmt(b.profil)}</div></details>`:''}</div>`).join(''):`<p class="hint">${ms?(KUT.adm?'Henüz hammadde formu eklenmedi.':'Eklediğiniz formlar burada görünür.'):(KUT.adm?'Onay bekleyen kitap yok.':'Eklediğiniz kitaplar burada görünür.')}</p>`}
  <div class="acts" style="margin-top:10px"><label class="btn sm ghost" style="cursor:pointer">${ms?'Güvenlik formu ekle (PDF)':'Kitap ekle (PDF)'}<input type="file" data-tur="${tur}" class="kfile" accept=".pdf,.txt,.md,.json" hidden></label></div>
- <p class="hint" ${tur==='kitap'?'id="kup"':'id="kup2"'}>${ms?`Satın aldığınız hammaddelerin MSDS dosyalarını buraya ekleyin. Onayladıktan sonra "Kullanım alanlarını çıkar" ile her malzemenin seramikte nerelerde kullanılabileceğini özetlerim.`:`Eklediğiniz kitap, ${me().m?'onaylayana':'yönetici onaylayana'} kadar sorulara cevap üretmekte kullanılmaz. Taranmış (fotoğraf) PDF'ler için dosyayı Claude'a gönderin.`}</p></div>`;
+ <p class="hint" ${tur==='kitap'?'id="kup"':'id="kup2"'}>${ms?`Satın aldığınız hammaddelerin MSDS dosyalarını buraya ekleyin. Onayladıktan sonra "Kullanım alanlarını çıkar" ile her malzemenin seramikte nerelerde kullanılabileceğini özetlerim.`:`Eklediğiniz kitap, ${KUT.adm?'onaylayana':'yönetici onaylayana'} kadar sorulara cevap üretmekte kullanılmaz. Taranmış (fotoğraf) PDF'ler için dosyayı Claude'a gönderin.`}</p></div>`;
 }
 async function kutUpload(file,tur){
  const say=t=>{const e=document.getElementById(tur==='msds'?'kup2':'kup');if(e)e.textContent=t};
@@ -1347,7 +1349,7 @@ document.addEventListener('click',async e=>{
    KUT.busy=false;render();if(!KUT.ans.hata)kutLoad();break}
   case'kdel':{if(b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='Emin misiniz? Tekrar basın';break}
    const r=await sb.from('kutuphane').delete().eq('kitap',v);if(r.error){toast('Silinemedi: '+r.error.message);break}toast('Kitap silindi');await kutLoad();break}
-  case'hprofil':{if(!me().m||KUT.pro)break;KUT.pro=v;render();
+  case'hprofil':{if(!KUT.adm||KUT.pro)break;KUT.pro=v;render();
    try{const r=await sb.functions.invoke('kutuphane',{body:{mode:'profil',ad:v}});
     if(r.error||!r.data||r.data.hata)toast('Çıkarılamadı: '+((r.data&&r.data.hata)||'şu an cevap alınamadı'));
     else{toast(v+' incelendi');await kutLoad()}}catch(e){toast('Çıkarılamadı')}
