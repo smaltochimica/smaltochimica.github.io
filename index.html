@@ -491,7 +491,7 @@ async function sync(){
  SY.busy=true;
  try{
   if(!me().acc){await uploadPending();await pushTable('seyahatler',S.trips,SY.trips);await pushTable('takipler',S.todo,SY.todo);
-   const c=JSON.stringify(cfgObj());if(SY.cfgDirty&&c!==SY.cfg){const r=await sb.from('ayarlar').upsert({id:'genel',veri:cfgObj(),guncelleme:new Date().toISOString(),guncelleyen:S.user});if(r.error)throw r.error;SY.cfg=c}SY.cfgDirty=false;SY.cfgLocal=c}
+   const c=JSON.stringify(cfgObj());if(SY.cfgDirty&&c!==SY.cfg){const r=await sb.from('ayarlar').upsert({id:'genel',veri:cfgObj(),guncelleme:new Date().toISOString(),guncelleyen:S.user});if(r.error)throw r.error;SY.cfg=c}SY.cfgDirty=false;SY.cfgLocal=c;await sozlukYaz()}
   const was=S.q;S.q=0;S.off=false;if(was)toast(was+' kayıt sunucuya gönderildi');
  }catch(err){console.error(err);toast('Kaydedilemedi: '+(err&&err.message||err)+'. Sunucudaki son hali yükleniyor.');try{await loadAll()}catch(e2){}safeRender()}
  finally{SY.busy=false;cacheSave();if(SY.again){SY.again=false;sync()}}
