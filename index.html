@@ -213,6 +213,9 @@ nav.tabs button.on{color:var(--red)}
 .kans{white-space:pre-wrap;line-height:1.55}.kbad{display:inline-block;font:600 13px Barlow;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--red);margin-bottom:6px}.kbad.w{background:var(--amb);color:var(--ink)}
 nav.tabs svg{width:22px;height:22px}
 .fab{position:fixed;right:max(16px,calc(50vw - 400px));bottom:78px;z-index:31;min-height:52px;border-radius:26px;padding:0 20px;box-shadow:0 6px 18px #0004;font-size:16px}
+.fabq{position:fixed;right:max(16px,calc(50vw - 400px));bottom:142px;z-index:31;width:52px;height:52px;min-height:52px;padding:0;border-radius:50%;box-shadow:0 6px 18px #0004;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;line-height:1}
+.fabq b{font:700 20px Barlow;display:block}.fabq small{font:600 9px Barlow;opacity:.9;letter-spacing:.3px}
+.fabq.solo{bottom:78px}
 .ov{position:fixed;inset:0;background:#000a;display:flex;align-items:flex-end;justify-content:center;z-index:60}
 .sh{background:var(--bg);width:min(640px,100%);max-height:94vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px 28px}
 .sh h2{font-size:28px;margin-bottom:4px}
@@ -983,9 +986,31 @@ const KUT={busy:false,ans:null,hist:null,books:null,q:''};
 const kfmt=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^#+\s*(.+)$/gm,'<b>$1</b>');
 const kbadge=k=>k==='kutuphane'?'<span class="kbad">📚 Kütüphaneden</span>':`<span class="kbad w">🔎 Kütüphane dışı · Fable 5.2${k==='fable-internetsiz'?' (internet doğrulaması yapılamadı)':''}</span>`;
 async function kutLoad(){
- try{const r=await sb.from('kutuphane_sorular').select('id,kod,soru,cevap,kaynak,kitaplar,tarih').order('tarih',{ascending:false}).limit(15);KUT.hist=r.error?[]:r.data;
+ try{const r=await sb.rpc('kutuphane_gecmis');KUT.hist=r.error?[]:r.data;
   const b=await sb.rpc('kutuphane_kitaplar');KUT.books=b.error?null:b.data}catch(e){KUT.hist=KUT.hist||[]}
  if(S.tab==='kut')safeRender();
+}
+const knorm=t=>String(t||'').toLocaleLowerCase('tr').replace(/\u0131/g,'i').replace(/\u015f/g,'s').replace(/\u011f/g,'g').replace(/\u00fc/g,'u').replace(/\u00f6/g,'o').replace(/\u00e7/g,'c').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+function kchunks(t,n=3200){const o=[];let c='';for(const par of String(t).split(/\n\n+/)){if(c.length+par.length>n&&c){o.push(c);c=''}c+=(c?'\n\n':'')+par}if(c)o.push(c);
+ return o.flatMap(x=>{const a=[];for(let i=0;i<x.length;i+=n)a.push(x.slice(i,i+n));return a})}
+function loadPdfjs(){if(window.pdfjsLib)return Promise.resolve();return new Promise((ok,no)=>{const u='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/';const j=document.createElement('script');j.src=u+'pdf.min.js';j.onload=()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc=u+'pdf.worker.min.js';ok()};j.onerror=no;document.head.appendChild(j)})}
+async function kitapOku(file,say){
+ const ad=file.name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').trim();
+ if(/\.json$/i.test(file.name)){const j=JSON.parse(await file.text());if(!j.kitap||!Array.isArray(j.bolumler))throw new Error('Dosya bi\u00e7imi tan\u0131nmad\u0131');return{kitap:j.kitap,bolumler:j.bolumler}}
+ if(/\.(txt|md)$/i.test(file.name)){const t=await file.text();return{kitap:ad,bolumler:kchunks(t).map(m=>({s:1,m,a:knorm(m)}))}}
+ if(!/\.pdf$/i.test(file.name))throw new Error('Yaln\u0131zca PDF, TXT ya da JSON dosyas\u0131 eklenebilir');
+ say('PDF okuyucu y\u00fckleniyor\u2026');await loadPdfjs();
+ const doc=await window.pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+ const B=[];let harf=0;
+ for(let i=1;i<=doc.numPages;i++){
+  if(i%10===1)say(`Metin \u00e7\u0131kar\u0131l\u0131yor: ${i} / ${doc.numPages} sayfa`);
+  const tc=await (await doc.getPage(i)).getTextContent();
+  const t=tc.items.map(x=>x.str).join(' ').replace(/\s+/g,' ').trim();harf+=t.length;
+  if(t.length<200)continue;
+  for(const m of kchunks(t))B.push({s:i,m,a:knorm(m)});
+ }
+ if(harf/doc.numPages<120)throw new Error('Bu PDF taranm\u0131\u015f g\u00f6r\u00fcnt\u00fclerden olu\u015fuyor; metne \u00e7evrilmesi gerekiyor. Dosyay\u0131 Claude\'a g\u00f6nderin.');
+ return{kitap:ad,bolumler:B};
 }
 function kutView(){
  if(KUT.hist===null){KUT.hist=[];kutLoad()}
@@ -997,16 +1022,21 @@ function kutView(){
  ${KUT.busy?'<p class="hint">Cevap 20–60 saniye sürebilir; sayfayı kapatmayın.</p>':''}</div>
  ${a?`<div class="card" style="margin-top:12px">${a.hata?`<p class="warn">${esc(a.hata)}</p>`:`${kbadge(a.kaynak)}<p class="hint" style="margin:0 0 6px"><b>${esc(a.soru)}</b></p><div class="kans">${kfmt(a.cevap)}</div>${a.kitaplar&&a.kitaplar.length?`<p class="hint" style="margin-top:8px">Kaynak kitap: ${a.kitaplar.map(esc).join(' · ')}</p>`:''}${a.linkler&&a.linkler.length?`<p class="hint" style="margin-top:8px">Doğrulama kaynakları:<br>${a.linkler.map(l=>`<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}</a>`).join('<br>')}</p>`:''}${a.kaynak!=='kutuphane'?'<p class="hint" style="margin-top:8px">Bu cevap şirket kitaplarından değil; proses değerlerini fabrikada denemeyle teyit edin.</p>':''}`}</div>`:''}
  ${KUT.hist&&KUT.hist.length?`<h3 style="font-size:20px;margin:18px 0 6px">Son sorular</h3>${KUT.hist.map(h=>`<details class="card" style="margin-top:8px"><summary style="cursor:pointer"><b>${esc(h.soru)}</b><br><span class="hint">${esc(U[h.kod]?.n||'')} · ${new Date(h.tarih).toLocaleDateString('tr-TR')} · ${h.kaynak==='kutuphane'?'📚 kütüphane':'🔎 Fable 5.2'}</span></summary><div class="kans" style="margin-top:8px">${kfmt(h.cevap||'')}</div>${h.kitaplar?`<p class="hint" style="margin-top:6px">Kaynak kitap: ${esc(h.kitaplar)}</p>`:''}</details>`).join('')}`:''}
- <h3 style="font-size:20px;margin:18px 0 6px">Kütüphanedeki kitaplar</h3><div class="card">${KUT.books===null?'<p class="hint">Kütüphane henüz kurulmadı.</p>':KUT.books.length?KUT.books.map(b=>`<div class="row" style="margin:6px 0"><span class="sp"><b>${esc(b.kitap)}</b> <span class="hint">${b.sayfa} bölüm</span></span>${me().m?`<button class="btn sm ghost del" data-a="kdel" data-v="${esc(b.kitap)}">Sil</button>`:''}</div>`).join(''):'<p class="hint">Henüz kitap yüklenmedi.</p>'}
- ${me().m&&KUT.books!==null?`<div class="acts" style="margin-top:10px"><label class="btn sm ghost" style="cursor:pointer">Kitap yükle (.json)<input type="file" id="kfile" accept=".json,application/json" hidden></label></div><p class="hint" id="kup">Kitap dosyalarını Claude hazırlar; burada yalnızca yüklenir. Kitap metni uygulamadan okunamaz, yalnızca sorulara cevap üretmek için kullanılır.</p>`:''}</div>`;
+ ${me().acc?'':(()=>{const KB=(KUT.books||[]).filter(b=>me().m||(b.ekleyen===S.user&&!b.onayli));return`<h3 style="font-size:20px;margin:18px 0 6px">Kitap ekle</h3><div class="card">
+ ${KB.length?KB.map(b=>`<div class="row" style="margin:6px 0"><span class="sp"><b>${esc(b.kitap)}</b> <span class="hint">${b.bolum} bölüm · ${b.onayli?'kütüphanede':'onay bekliyor'}${me().m&&b.ekleyen&&b.ekleyen!==S.user?' · '+esc(U[b.ekleyen]?.n||b.ekleyen):''}</span></span>${!b.onayli&&me().m?`<button class="btn sm" data-a="konay" data-v="${esc(b.kitap)}">Onayla</button>`:''}<button class="btn sm ghost del" data-a="kdel" data-v="${esc(b.kitap)}">Sil</button></div>`).join(''):`<p class="hint">${me().m?'Onay bekleyen kitap yok.':'Eklediğiniz kitaplar burada görünür.'}</p>`}
+ <div class="acts" style="margin-top:10px"><label class="btn sm ghost" style="cursor:pointer">Kitap ekle (PDF)<input type="file" id="kfile" accept=".pdf,.txt,.md,.json" hidden></label></div>
+ <p class="hint" id="kup">Eklediğiniz kitap, ${me().m?'onaylayana':'yönetici onaylayana'} kadar sorulara cevap üretmekte kullanılmaz. Taranmış (fotoğraf) PDF'ler için dosyayı Claude'a gönderin.</p></div>`})()}`;
 }
 async function kutUpload(file){
- const up=document.getElementById('kup');const say=t=>{const e=document.getElementById('kup');if(e)e.textContent=t};
- try{const j=JSON.parse(await file.text());if(!j.kitap||!Array.isArray(j.bolumler))throw new Error('Dosya biçimi tanınmadı');
-  if((KUT.books||[]).some(b=>b.kitap===j.kitap)){toast('Bu kitap zaten yüklü. Önce silin.');return}
-  for(let i=0;i<j.bolumler.length;i+=40){say(`Yükleniyor: ${j.kitap} · ${Math.min(i+40,j.bolumler.length)} / ${j.bolumler.length}`);
-   const r=await sb.from('kutuphane').insert(j.bolumler.slice(i,i+40).map(b=>({kitap:j.kitap,sayfa:b.s,metin:b.m,ara:b.a})));if(r.error)throw r.error}
-  toast(j.kitap+' yüklendi');await kutLoad()}catch(e){say('Yüklenemedi: '+(e.message||e));toast('Yüklenemedi')}
+ const say=t=>{const e=document.getElementById('kup');if(e)e.textContent=t};
+ if(KUT.up)return;KUT.up=true;
+ try{say('Dosya okunuyor…');const j=await kitapOku(file,say);
+  if(!j.bolumler.length)throw new Error('Dosyadan metin çıkarılamadı');
+  for(let i=0;i<j.bolumler.length;i+=40){say(`Yükleniyor: ${j.kitap} · ${Math.min(i+40,j.bolumler.length)} / ${j.bolumler.length} bölüm`);
+   const r=await sb.from('kutuphane').insert(j.bolumler.slice(i,i+40).map(b=>({kitap:j.kitap,sayfa:b.s,metin:b.m,ara:b.a,onayli:false,ekleyen:S.user})));if(r.error)throw r.error}
+  toast(j.kitap+' eklendi, onay bekliyor');await kutLoad()}
+ catch(e){say('Eklenemedi: '+(e.message||e));toast('Eklenemedi')}
+ KUT.up=false;
 }
 document.addEventListener('change',e=>{if(e.target.id==='kfile'&&e.target.files[0])kutUpload(e.target.files[0])});
 function tollCard(){
@@ -1072,6 +1102,7 @@ function render(){
  ${S.off?`<div class="offb"><b>Sinyal yok.</b> Çalışmaya devam edebilirsiniz; ${S.q?S.q+' kayıt':'girdikleriniz'} telefonda bekliyor, bağlantı gelince otomatik gönderilecek.</div>`:''}
  <main>${S.tab==='cal'?calView():S.tab==='list'?listView():S.tab==='fab'?facView():S.tab==='urun'?prView():S.tab==='kut'?kutView():S.tab==='fis'?fisView():S.tab==='trip'?tripPage():S.tab==='rep'?repView():setView()}</main>
  ${u.acc||S.tab==='trip'||S.tab==='fis'||S.tab==='kut'?'':'<button class="btn fab" data-a="new">+ Ziyaret planla</button>'}
+ ${u.acc||S.tab==='kut'?'':`<button class="btn fabq${S.tab==='trip'||S.tab==='fis'?' solo':''}" data-a="tab" data-v="kut" aria-label="NavaData — teknik soru sor" title="NavaData — teknik soru sor"><b>?</b><small>NavaData</small></button>`}
  <nav class="tabs">${tabs.map(([k,n,i])=>`<button data-a="tab" data-v="${k}" class="${S.tab===k||(k==='fis'&&S.tab==='trip')?'on':''}">${i}${n}</button>`).join('')}</nav>`;
 }
 
@@ -1205,7 +1236,7 @@ document.addEventListener('click',async e=>{
  if(a==='ovx'){if(e.target===b)close();return}
  e.preventDefault();
  const T=id=>S.trips.find(t=>t.id===id);
- if(me()&&me().acc&&['new','edit','del','close','cancel','uncancel','savep','trip','pnote','pnsave','pndel','fxnew','fxedit','fxplan','fxsave','fxdel','fcsave','todo','plantodo','evnew','tladd','tldel','tollapply','ropt','kask','kdel','kmic'].includes(a)){toast('Muhasebe hesabı seyahatleri yalnızca görüntüleyebilir');return}
+ if(me()&&me().acc&&['new','edit','del','close','cancel','uncancel','savep','trip','pnote','pnsave','pndel','fxnew','fxedit','fxplan','fxsave','fxdel','fcsave','todo','plantodo','evnew','tladd','tldel','tollapply','ropt','kask','kdel','kmic','konay'].includes(a)){toast('Muhasebe hesabı seyahatleri yalnızca görüntüleyebilir');return}
  switch(a){
   case'dologin':{const em=document.getElementById('lge').value.trim(),pw=document.getElementById('lgp').value;if(!em||!pw){toast('E-posta ve şifreyi girin');break}
    b.disabled=true;const r=await sb.auth.signInWithPassword({email:em,password:pw});b.disabled=false;
@@ -1307,8 +1338,9 @@ document.addEventListener('click',async e=>{
     else{KUT.ans={...r.data,soru:q};if(!r.data.hata){KUT.q='';if(D)D.note=''}}}
    catch(e){KUT.ans={hata:'Cevap alınamadı.'}}
    KUT.busy=false;render();if(!KUT.ans.hata)kutLoad();break}
-  case'kdel':{if(!me().m)break;if(b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='Emin misiniz? Tekrar basın';break}
+  case'kdel':{if(b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='Emin misiniz? Tekrar basın';break}
    const r=await sb.from('kutuphane').delete().eq('kitap',v);if(r.error){toast('Silinemedi: '+r.error.message);break}toast('Kitap silindi');await kutLoad();break}
+  case'konay':{const r=await sb.rpc('kutuphane_onayla',{p_kitap:v,p_onay:true});if(r.error){toast('Onaylanamadı: '+r.error.message);break}toast(v+' kütüphaneye eklendi');await kutLoad();break}
   case'pnote':openPNote(b.dataset.id);break;
   case'pnsave':{const tx=String(D.note||'').trim();if(!tx){toast('Notu yazın ya da söyleyin');break}const t=T(D.tid);if(!t)break;
    const n={id:'n'+Date.now().toString(36),tid:t.id,by:S.user,d:TODAY,at:new Date().toISOString(),tx};
