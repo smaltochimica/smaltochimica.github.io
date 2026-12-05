@@ -213,9 +213,9 @@ nav.tabs button.on{color:var(--red)}
 .kans{white-space:pre-wrap;line-height:1.55}.kbad{display:inline-block;font:600 13px Barlow;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--red);margin-bottom:6px}.kbad.w{background:var(--amb);color:var(--ink)}
 nav.tabs svg{width:22px;height:22px}
 .fab{position:fixed;right:max(16px,calc(50vw - 400px));bottom:78px;z-index:31;min-height:52px;border-radius:26px;padding:0 20px;box-shadow:0 6px 18px #0004;font-size:16px}
-.fabq{position:fixed;right:max(16px,calc(50vw - 400px));bottom:142px;z-index:31;width:52px;height:52px;min-height:52px;padding:0;border-radius:50%;box-shadow:0 6px 18px #0004;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;line-height:1}
+.fabq{position:fixed;left:max(16px,calc(50vw - 400px));bottom:78px;z-index:31;width:52px;height:52px;min-height:52px;padding:0;border-radius:50%;box-shadow:0 6px 18px #0004;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;line-height:1}
 .fabq b{font:700 20px Barlow;display:block}.fabq small{font:600 9px Barlow;opacity:.9;letter-spacing:.3px}
-.fabq.solo{bottom:78px}
+
 .ov{position:fixed;inset:0;background:#000a;display:flex;align-items:flex-end;justify-content:center;z-index:60}
 .sh{background:var(--bg);width:min(640px,100%);max-height:94vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px 28px}
 .sh h2{font-size:28px;margin-bottom:4px}
@@ -1109,7 +1109,7 @@ function render(){
  ${S.off?`<div class="offb"><b>Sinyal yok.</b> Çalışmaya devam edebilirsiniz; ${S.q?S.q+' kayıt':'girdikleriniz'} telefonda bekliyor, bağlantı gelince otomatik gönderilecek.</div>`:''}
  <main>${S.tab==='cal'?calView():S.tab==='list'?listView():S.tab==='fab'?facView():S.tab==='urun'?prView():S.tab==='kut'?kutView():S.tab==='fis'?fisView():S.tab==='trip'?tripPage():S.tab==='rep'?repView():setView()}</main>
  ${u.acc||S.tab==='trip'||S.tab==='fis'||S.tab==='kut'?'':'<button class="btn fab" data-a="new">+ Ziyaret planla</button>'}
- ${u.acc||S.tab==='kut'?'':`<button class="btn fabq${S.tab==='trip'||S.tab==='fis'?' solo':''}" data-a="tab" data-v="kut" aria-label="NavaData — teknik soru sor" title="NavaData — teknik soru sor"><b>?</b><small>NavaData</small></button>`}
+ ${u.acc||S.tab==='kut'?'':`<button class="btn fabq" data-a="tab" data-v="kut" aria-label="NavaData — teknik soru sor" title="NavaData — teknik soru sor"><b>?</b><small>NavaData</small></button>`}
  <nav class="tabs">${tabs.map(([k,n,i])=>`<button data-a="tab" data-v="${k}" class="${S.tab===k||(k==='fis'&&S.tab==='trip')?'on':''}">${i}${n}</button>`).join('')}</nav>`;
 }
 
