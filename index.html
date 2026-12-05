@@ -523,7 +523,15 @@ async function hydrateImgs(){const els=[...document.querySelectorAll('img[data-f
  els.forEach(e=>{const u=IMGU.get(e.dataset.fp);if(u)e.src=u})}
 new MutationObserver(()=>{clearTimeout(window.__hy);window.__hy=setTimeout(hydrateImgs,50)}).observe(document.documentElement,{childList:true,subtree:true});
 const fimg=(e,c)=>e.img?`<img${c?` class="${c}"`:''} src="${e.img}" alt="Fiş">`:`<img${c?` class="${c}"`:''} data-fp="${esc(e.path)}" alt="Fiş">`;
-function dlFile(name,text,type){const b=new Blob([text],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&'ontouchend' in document);
+async function dlFile(name,text,type){const b=new Blob([text],{type});
+ if(IOS&&navigator.share){try{const f=new File([b],name,{type});
+   if(!navigator.canShare||navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return 'paylas'}}
+  catch(e){if(e&&e.name==='AbortError')return 'iptal'}}
+ try{const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},2000);return 'indir'}catch(e){}
+ try{const u=URL.createObjectURL(b);const w=window.open(u,'_blank');setTimeout(()=>URL.revokeObjectURL(u),20000);if(w)return 'ac'}catch(e){}
+ return 'yok'}
 function dlCSV(name,rows){const t='﻿'+rows.map(r=>r.map(x=>{const s=String(x??'');return /[;"\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(';')).join('\r\n');dlFile(name,t,'text/csv;charset=utf-8')}
 const monthOpts=()=>{const y=new Date().getFullYear();let o='';for(const yy of [y-1,y,y+1])MON.forEach((n,i)=>{const k=yy+'-'+pad(i+1);o+=`<option value="${k}"${k===S.rep?' selected':''}>${n} ${yy}</option>`});return o};
 
@@ -1298,7 +1306,8 @@ document.addEventListener('click',async e=>{
   case'hotel':openHotel(v);break;
   case'olk':openOlk();break;
   case'olks':OLK.scope=v;openOlk();break;
-  case'olkdl':dlFile('saha-takvimi-'+S.user+'.ics',buildICS(S.user,OLK.scope,OLK.ev),'text/calendar;charset=utf-8');toast('Takvim dosyası indirildi');break;
+  case'olkdl':{const r=await dlFile('saha-takvimi-'+S.user+'.ics',buildICS(S.user,OLK.scope,OLK.ev),'text/calendar;charset=utf-8');
+   if(r==='paylas')toast('Paylaş menüsünden "Takvim"i seçin');else if(r==='indir')toast('Takvim dosyası indirildi');else if(r==='ac')toast('Dosya yeni sekmede açıldı');else if(r==='yok')toast('Dosya oluşturulamadı');break}
   case'olkcopy':try{await navigator.clipboard.writeText(v);toast('Bağlantı kopyalandı')}catch(err){toast('Kopyalanamadı; bağlantıyı seçip kopyalayın')}break;
   case'tollapply':S.toll[v]=tollAvg(v);S.tollU[v]={d:TODAY,by:S.user};save();render();toast('Güncellendi');break;
   case'tladd':S.tolls.push({id:'tl'+Date.now().toString(36),n:'',p:0,d:TODAY,by:S.user});save();render();break;
