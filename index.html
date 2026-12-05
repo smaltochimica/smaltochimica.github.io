@@ -990,7 +990,7 @@ async function kutLoad(){
 function kutView(){
  if(KUT.hist===null){KUT.hist=[];kutLoad()}
  const a=KUT.ans;
- return `<h2 style="font-size:30px;margin:6px 0 4px">Bilgi Kütüphanesi</h2><p class="hint">Sorunuzu yazın ya da söyleyin. Önce şirket kütüphanesindeki kitaplarda aranır; orada yoksa Claude Fable 5.2 cevaplar ve internetten doğrular.</p>
+ return `<h2 style="font-size:30px;margin:6px 0 4px">NavaData</h2><p class="hint">Şirket bilgi kütüphanesi. Sorunuzu yazın ya da söyleyin: önce kütüphanedeki kitaplarda aranır; orada yoksa Claude Fable 5.2 cevaplar ve internetten doğrular.</p>
  <div class="card" style="margin-top:10px"><div class="mic"><button data-a="kmic" id="micb" aria-label="Sesli soru">${IC.mic}</button><p id="micp">Mikrofona basıp sorunuzu söyleyin.</p></div>
  <textarea id="kq" data-k="note" placeholder="Örn. Porselen karo masse çamurunda viskozite neden yükselir, nasıl düşürülür?" style="margin-top:8px;min-height:90px;width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:8px 10px;font-size:16px">${esc(KUT.q)}</textarea>
  <div class="acts" style="margin-top:10px"><button class="btn" data-a="kask"${KUT.busy?' disabled':''}>${KUT.busy?'Kitaplar taranıyor…':'Sor'}</button></div>
@@ -1066,7 +1066,7 @@ function render(){
  const app=document.getElementById('app');
  if(!S.user){app.innerHTML=loginView();document.getElementById('layer').innerHTML='';return}
  const u=me();
- const tabs=u.acc?[['cal','Takvim',IC.cal],['list','Seyahat',IC.list],['fab','Fabrika',IC.fab],['rep',u.pm?'Personel ve masraf':'Masraf raporu',IC.rep]]:[['cal','Takvim',IC.cal],['list','Seyahat',IC.list],['fis','Fişler',IC.fis],['fab','Fabrika',IC.fab],['urun','Ürün',IC.urun],['kut','Bilgi',IC.kut],['rep','Rapor',IC.rep]];if(u.acc&&!['cal','list','fab','rep'].includes(S.tab))S.tab='rep';
+ const tabs=u.acc?[['cal','Takvim',IC.cal],['list','Seyahat',IC.list],['fab','Fabrika',IC.fab],['rep',u.pm?'Personel ve masraf':'Masraf raporu',IC.rep]]:[['cal','Takvim',IC.cal],['list','Seyahat',IC.list],['fis','Fişler',IC.fis],['fab','Fabrika',IC.fab],['urun','Ürün',IC.urun],['kut','NavaData',IC.kut],['rep','Rapor',IC.rep]];if(u.acc&&!['cal','list','fab','rep'].includes(S.tab))S.tab='rep';
  if(u.acc&&S.tab==='set')S.tab='rep';
  app.innerHTML=`<header class="top"><button class="home" data-a="home" aria-label="Ana sayfaya dön">${LOGOS}<span class="brand">Saha Takvimi<small>Smaltochimica · Navasera</small>${S.tab!==(u.acc?'rep':'cal')||S.cal!=='ay'||S.sel?'<span class="hm">‹ Ana sayfa</span>':''}</span></button><div class="who"><b>${esc(u.n)}</b><button class="link" data-a="acct">Hesabım</button></div>${u.acc?'':(()=>{const n=notifs().length;return`<button class="bell" data-a="notif" aria-label="Hatırlatmalar">${IC.bell}${n?`<b>${n}</b>`:''}</button>`})()}${u.acc?'':`<button class="gear" data-a="tab" data-v="set" aria-label="Ayarlar">${IC.set}</button>`}</header>
  ${S.off?`<div class="offb"><b>Sinyal yok.</b> Çalışmaya devam edebilirsiniz; ${S.q?S.q+' kayıt':'girdikleriniz'} telefonda bekliyor, bağlantı gelince otomatik gönderilecek.</div>`:''}
