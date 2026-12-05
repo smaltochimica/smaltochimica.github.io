@@ -676,7 +676,24 @@ function buildICS(uid,scope,withEv){
  olkEvents(uid,scope,withEv).forEach(x=>{L.push('BEGIN:VEVENT','UID:'+x.uid+'@saha-takvimi','DTSTAMP:'+icsD(TODAY)+'T000000Z','DTSTART;VALUE=DATE:'+icsD(x.s),'DTEND;VALUE=DATE:'+icsD(nextDay(x.e)),'SUMMARY:'+icsEsc(x.sum),'LOCATION:'+icsEsc(x.loc),'DESCRIPTION:'+icsEsc(x.desc),'TRANSP:'+(x.free?'TRANSPARENT':'OPAQUE'),'END:VEVENT')});
  L.push('END:VCALENDAR');const fold=l=>{let o='';while(l.length>60){o+=l.slice(0,60)+'\r\n ';l=l.slice(60)}return o+l};return L.map(fold).join('\r\n');
 }
-let OLK={scope:'me',ev:1};
+let OLK={scope:'me',ev:1,url:null,busy:false};
+const sozlukObj=()=>({reg:Object.fromEntries(Object.entries(REG).map(([k,r])=>[k,r.n])),
+ fac:Object.fromEntries(FAC.map(f=>[f.id,{n:f.n,c:f.c}])),
+ veh:Object.fromEntries(S.veh.map(v=>[v.id,vName(v)])),
+ usr:Object.fromEntries(USERS.map(u=>[u.id,u.n])),
+ ev:allEv().filter(x=>x.e>=TODAY).map(x=>({id:evKey(x).replace(/[^A-Za-z0-9-]/g,''),s:x.s,e:x.e,n:(x.k==='f'?'Fuar: ':'')+x.n}))});
+async function sozlukYaz(){try{const j=JSON.stringify(sozlukObj());if(j===SY.soz)return;
+ const r=await sb.from('ayarlar').upsert({id:'sozluk',veri:JSON.parse(j),guncelleme:new Date().toISOString(),guncelleyen:S.user});
+ if(!r.error)SY.soz=j}catch(e){}}
+async function olkAbone(yenile){
+ if(OLK.busy)return;OLK.busy=true;openOlk();
+ try{await sozlukYaz();const r=await sb.rpc('takvim_token',{p_yenile:!!yenile});
+  if(r.error)throw r.error;
+  const b=SUPA_URL.replace(/^https:\/\//,'')+'/functions/v1/takvim?t='+r.data;
+  OLK.url='https://'+b}
+ catch(e){toast('Abonelik adresi alınamadı'+(navigator.onLine?'':': internet yok'))}
+ OLK.busy=false;openOlk();
+}
 function openOlk(){
  MODE='olk';D={};const u=me(),E=olkEvents(S.user,OLK.scope,OLK.ev).filter(x=>x.e>=TODAY).slice(0,4);
  
@@ -684,7 +701,12 @@ function openOlk(){
  <p class="hint">Seyahatleriniz Outlook takviminize tüm gün etkinlikleri olarak eklenir.</p>
  <div class="fld"><span>Hangi seyahatler?</span><div class="seg"><button data-a="olks" data-v="me" class="${OLK.scope==='me'?'on':''}">Sadece benimkiler</button><button data-a="olks" data-v="all" class="${OLK.scope==='all'?'on':''}">Tüm ekip</button></div></div>
  <label class="stopok" style="margin-top:10px"><input type="checkbox" id="olkev"${OLK.ev?' checked':''}><span>Tatilleri ve fuarları da ekle</span></label>
- <div class="acts" style="margin-top:14px"><button class="btn" data-a="olkdl" style="flex:1">Takvim dosyasını indir (.ics)</button></div>
+ <div class="acts" style="margin-top:14px"><button class="btn" data-a="olkab" style="flex:1"${OLK.busy?' disabled':''}>${OLK.busy?'Hazırlanıyor…':(OLK.url?'Adresi yenile':'Takvime abone ol (önerilen)')}</button></div>
+ ${OLK.url?(()=>{const q=(OLK.scope==='all'?'&kapsam=ekip':'')+(OLK.ev?'&ev=1':'');const url=OLK.url+q;return`<div class="card" style="margin-top:10px"><p class="hint" style="margin:0 0 6px">Takviminize bir kez ekleyin; planlar değiştikçe kendiliğinden güncellenir.</p>
+  <div class="acts"><a class="btn sm" href="${esc(url.replace(/^https:/,'webcal:'))}">Takvime ekle</a><button class="btn sm ghost" data-a="olkkop" data-v="${esc(url)}">Adresi kopyala</button></div>
+  <p class="hint" style="margin-top:8px;word-break:break-all">${esc(url)}</p>
+  <p class="hint">Bu adres kişiye özeldir ve şifre sormaz; kimseyle paylaşmayın. Paylaşıldıysa "Adresi yenile" deyin, eskisi geçersiz olur.</p></div>`})():''}
+ <div class="acts" style="margin-top:10px"><button class="btn ghost" data-a="olkdl" style="flex:1">Tek seferlik dosya indir (.ics)</button></div>
  <div class="fld"><span>Outlook'a nasıl eklenir?</span>
  <ol class="steps"><li><b>Bilgisayarda Outlook:</b> İnen dosyayı çift tıklayın; Outlook "takvime ekle" diye sorar.</li>
  <li><b>Outlook web:</b> Takvim → <i>Takvim ekle</i> → <i>Dosyadan yükle</i> → dosyayı seçin.</li>
@@ -1306,6 +1328,8 @@ document.addEventListener('click',async e=>{
   case'hotel':openHotel(v);break;
   case'olk':openOlk();break;
   case'olks':OLK.scope=v;openOlk();break;
+  case'olkab':olkAbone(!!OLK.url);break;
+  case'olkkop':{try{await navigator.clipboard.writeText(v);toast('Adres kopyalandı')}catch(e){toast('Kopyalanamadı; adresi elle seçin')}break}
   case'olkdl':{const r=await dlFile('saha-takvimi-'+S.user+'.ics',buildICS(S.user,OLK.scope,OLK.ev),'text/calendar;charset=utf-8');
    if(r==='paylas')toast('Paylaş menüsünden "Takvim"i seçin');else if(r==='indir')toast('Takvim dosyası indirildi');else if(r==='ac')toast('Dosya yeni sekmede açıldı');else if(r==='yok')toast('Dosya oluşturulamadı');break}
   case'olkcopy':try{await navigator.clipboard.writeText(v);toast('Bağlantı kopyalandı')}catch(err){toast('Kopyalanamadı; bağlantıyı seçip kopyalayın')}break;
