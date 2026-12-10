@@ -392,6 +392,10 @@ let U={};
 let TEAM=[];
 function setUsers(rows){USERS=(rows||[]).map(r=>({id:r.kod,e:r.email,n:r.ad,r:r.rol||'',m:r.yonetici?1:0,acc:r.muhasebe?1:0,pm:r.personel?1:0,a:r.kisaltma||'',c:r.renk||'#5c5c52'}));U=Object.fromEntries(USERS.map(u=>[u.id,u]));TEAM=USERS.filter(u=>!u.acc)}
 const share=t=>{if(t.co!=='O')return{[t.co]:1};const n=(t.sh===undefined||t.sh==='')?50:Number(t.sh);return{N:n/100,S:1-n/100}};
+const MULTICO=Object.keys(COMP).length>1;
+const expCo=(t,e)=>(e&&e.co)||t.co;
+const expShare=(t,e)=>{const c=expCo(t,e);if(c!=='O')return{[c]:1};const n=(t.sh===undefined||t.sh==='')?50:Number(t.sh);return{N:n/100,S:1-n/100}};
+const coSel=cur=>MULTICO?`<label class="fld"><span>Fiş hangi firmaya ait?</span><select id="exc">${Object.entries(COMP).map(([k,n])=>`<option value="${k}"${cur===k?' selected':''}>${n}</option>`).join('')}</select></label>`:'';
 const coLbl=t=>t.co==='O'?`Ortak ${Math.round(share(t).N*100)}/${Math.round(share(t).S*100)}`:COMP[t.co];
 const PR=['Masse mukavemet arttırıcı','Granilya medyumu','Sır / engob katkısı','Deflokülan','Bağlayıcı','Köpük kesici','Biyosit','Diğer'];
 const RES={ok:'Olumlu',dv:'Devam ediyor',no:'Olumsuz'};
@@ -936,7 +940,7 @@ function repData(){
  const X=[];S.trips.filter(t=>t.start.slice(0,7)===S.rep).forEach(t=>(t.exp||[]).forEach(e=>X.push({t,e})));
  X.sort((a,b)=>a.e.d<b.e.d?-1:1);
  const xs={doc:0,nod:0,ty:{},co:{N:{doc:0,nod:0},S:{doc:0,nod:0}}};
- X.forEach(({t,e})=>{const k=e.doc?'doc':'nod';xs[k]+=e.amt;const y=xs.ty[e.t]||(xs.ty[e.t]={doc:0,nod:0});y[k]+=e.amt;const sh=share(t);for(const c in sh)xs.co[c][k]+=e.amt*sh[c]});
+ X.forEach(({t,e})=>{const k=e.doc?'doc':'nod';xs[k]+=e.amt;const y=xs.ty[e.t]||(xs.ty[e.t]={doc:0,nod:0});y[k]+=e.amt;const sh=expShare(t,e);for(const c in sh)if(xs.co[c])xs.co[c][k]+=e.amt*sh[c]});
  return{T,P,CX,tot,co,per,veh,fac,reg,X,xs,label:MON[m-1]+' '+y};
 }
 function avgView(D){
@@ -969,12 +973,13 @@ function tripPage(){
    <div class="fld"><span>Ne için?</span><div class="chips">${Object.entries(ET).map(([k,n])=>`<button class="pc${EXF.t===k?' on':''}" data-a="ext" data-v="${k}">${n}</button>`).join('')}</div></div>
    <div class="g2"><label class="fld"><span>Tutar (₺, KDV dahil)</span><input id="exa" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(EXF.a)}"></label><label class="fld"><span>Tarih</span><input id="exd" type="date" value="${EXF.d||TODAY}"></label></div>
    <label class="fld"><span>Açıklama${EXD?' (isteğe bağlı)':' (zorunlu)'}</span><input id="exn" value="${esc(EXF.n)}" placeholder="${EXD?'Örn. Turgutlu akşam yemeği':'Örn. Fabrika önü otopark, fiş verilmedi'}"></label>
+   ${coSel(EXF.co||t.co)}
    ${EXD?'<p class="hint">Fişten otomatik okuma ileride eklenecek; şimdilik tutarı girin.</p>':''}
    <div class="acts" style="margin-top:12px"><button class="btn" data-a="exsave">Kaydet</button><button class="btn ghost" data-a="excancel">Vazgeç</button></div></div>`
   :`<label class="cam">${IC.cam}<span>Fiş fotoğrafı çek</span><input type="file" id="camf" accept="image/*" capture="environment"></label>
    <button class="btn ghost" data-a="nodoc" style="width:100%;margin-top:8px">Fişsiz gider ekle</button>`}</div>`:''}
  ${t.nights>0||t.ht?(()=>{const o=HT(t.ht);return`<section class="rp"><h3>Konaklama</h3>${o?`<div class="card hcard"><b>${esc(o.n)}</b>${o.city?' · '+esc(o.city):''}${HZ(o.z)?` <span class="hint">(${esc(HZ(o.z).n)})</span>`:''}${o.addr?`<br><small class="hint">${esc(o.addr)}</small>`:''}${o.ph?`<br><small class="hint">Tel: ${esc(o.ph)}</small>`:''}<p style="margin:8px 0 0">Gecelik ${tl(nightP(t))} <span class="hint">${Number(t.htp)?'(ödenen)':'(son bilinen)'}</span> · ${t.nights} gece × ${pp} kişi = <b>${tl(nightP(t)*t.nights*pp)}</b></p><div class="acts">${mapLink(o)}${can?`<button class="btn sm ghost" data-a="hotel" data-v="${t.id}">Değiştir / fiyat gir</button>`:''}</div></div>`:`<p class="hint">Kalınan otel girilmedi. Bütçe ${esc(nightSrc(t))} (${tl(nightP(t))}/gece) ile hesaplanıyor.</p>${can?`<button class="btn ghost" data-a="hotel" data-v="${t.id}" style="width:100%">Kaldığımız oteli gir</button>`:''}`}</section>`})():''}
- <section class="rp"><h3>Girilen fişler (${L.length})</h3>${L.length?`<div class="card" style="padding:4px 12px">${L.map((e,i)=>`<div class="exl">${e.img||e.path?fimg(e):`<span class="nodoc">${e.doc?'Fiş':'Belge<br>siz'}</span>`}<span class="sp"><b>${ET[e.t]}</b> · ${tl(e.amt)}<br><small>${pd(e.d).getDate()} ${MS[pd(e.d).getMonth()]} · ${esc(U[e.by]?.n||'')}${e.note?' · '+esc(e.note):''}</small></span>${can?`<button class="ib" data-a="exdel2" data-v="${i}" aria-label="Sil">×</button>`:''}</div>`).join('')}</div>`:'<p class="hint">Henüz fiş yok.</p>'}</section>
+ <section class="rp"><h3>Girilen fişler (${L.length})</h3>${L.length?`<div class="card" style="padding:4px 12px">${L.map((e,i)=>`<div class="exl">${e.img||e.path?fimg(e):`<span class="nodoc">${e.doc?'Fiş':'Belge<br>siz'}</span>`}<span class="sp"><b>${ET[e.t]}</b> · ${tl(e.amt)}<br><small>${pd(e.d).getDate()} ${MS[pd(e.d).getMonth()]} · ${esc(U[e.by]?.n||'')}${MULTICO?' · '+COMP[expCo(t,e)]:''}${e.note?' · '+esc(e.note):''}</small></span>${can?`<button class="ib" data-a="exdel2" data-v="${i}" aria-label="Sil">×</button>`:''}</div>`).join('')}</div>`:'<p class="hint">Henüz fiş yok.</p>'}</section>
  <section class="rp"><h3>Seyahat maliyeti</h3>
  <div class="tiles"><div class="tile"><b>${nf.format(c.km)}</b><span>km ${c.real?'(gösterge)':'(tahmini)'}</span></div><div class="tile"><b>${days}</b><span>gün · ${t.nights} gece</span></div><div class="tile"><b>${tl(tot)}</b><span>fişlerle toplam</span></div><div class="tile"><b>${tl(tot/pp)}</b><span>kişi başı</span></div></div>
  <table><tr><th>Kalem</th><th class="r">Gerçek (fiş)</th><th class="r">Tahmini</th></tr>
@@ -990,8 +995,8 @@ function expView(D){
  const x=D.xs;
  let h=`<section class="rp"><h3>Gerçek masraflar</h3><div class="cost"><div><span>Fişli / faturalı</span><b>${tl(x.doc)}</b></div><div><span>Belgesiz</span><b>${tl(x.nod)}</b></div><div class="tot"><span>Toplam</span><b>${tl(x.doc+x.nod)}</b></div></div>`;
  h+=`<table style="margin-top:10px"><tr><th>Tür</th><th class="r">Fişli</th><th class="r">Belgesiz</th><th class="r">Toplam</th></tr>${Object.entries(ET).filter(([k])=>x.ty[k]).map(([k,n])=>{const o=x.ty[k];return`<tr><td>${n}</td><td class="r">${tl(o.doc)}</td><td class="r">${tl(o.nod)}</td><td class="r"><b>${tl(o.doc+o.nod)}</b></td></tr>`}).join('')||'<tr><td colspan="4">Kayıt yok</td></tr>'}</table>`;
- h+=`<table style="margin-top:10px"><tr><th>Firma</th><th class="r">Fişli</th><th class="r">Belgesiz</th><th class="r">Toplam</th></tr>${['N','S'].map(k=>{const o=x.co[k];return`<tr><td><span class="badge c-${k}">${COMP[k]}</span></td><td class="r">${tl(o.doc)}</td><td class="r">${tl(o.nod)}</td><td class="r"><b>${tl(o.doc+o.nod)}</b></td></tr>`}).join('')}</table><p class="hint">Ortak seyahatin masrafı, seyahatte girilen orana göre iki firmaya yazılır.</p>`;
- h+=`<h3 style="font-size:20px;margin-top:16px">Masraf listesi</h3><div class="scroll"><table class="stack"><thead><tr><th>Tarih</th><th>Kişi</th><th>Firma</th><th>Ziyaret</th><th>Tür</th><th>Belge</th><th class="r">Tutar</th><th>Açıklama</th><th>Fiş</th></tr></thead><tbody>${D.X.map(({t,e})=>`<tr><td>${pd(e.d).getDate()} ${MS[pd(e.d).getMonth()]}</td><td>${esc(U[e.by]?.n)}</td><td>${COMP[t.co]}</td><td>${REG[t.reg].n}: ${t.stops.map(s=>esc(F[s.f].n)).join(', ')}</td><td>${ET[e.t]}</td><td><span class="bd ${e.doc?'y':'n'}">${e.doc?'Fişli':'Belgesiz'}</span></td><td class="r">${tl(e.amt)}</td><td>${esc(e.note)}</td><td>${e.img||e.path?fimg(e,'thumb'):''}</td></tr>`).join('')||'<tr><td colspan="9">Bu ay masraf yok</td></tr>'}</tbody></table></div>`;
+ h+=`<table style="margin-top:10px"><tr><th>Firma</th><th class="r">Fişli</th><th class="r">Belgesiz</th><th class="r">Toplam</th></tr>${['N','S'].map(k=>{const o=x.co[k];return`<tr><td><span class="badge c-${k}">${COMP[k]}</span></td><td class="r">${tl(o.doc)}</td><td class="r">${tl(o.nod)}</td><td class="r"><b>${tl(o.doc+o.nod)}</b></td></tr>`}).join('')}</table><p class="hint">Her fiş, fiş eklenirken seçilen firmaya yazılır; seçilmemişse seyahatin firmasına. “Ortak” işaretli fişler seyahatte girilen orana göre ikiye bölünür.</p>`;
+ h+=`<h3 style="font-size:20px;margin-top:16px">Masraf listesi</h3><div class="scroll"><table class="stack"><thead><tr><th>Tarih</th><th>Kişi</th><th>Firma</th><th>Ziyaret</th><th>Tür</th><th>Belge</th><th class="r">Tutar</th><th>Açıklama</th><th>Fiş</th></tr></thead><tbody>${D.X.map(({t,e})=>`<tr><td>${pd(e.d).getDate()} ${MS[pd(e.d).getMonth()]}</td><td>${esc(U[e.by]?.n)}</td><td>${COMP[expCo(t,e)]}</td><td>${REG[t.reg].n}: ${t.stops.map(s=>esc(F[s.f].n)).join(', ')}</td><td>${ET[e.t]}</td><td><span class="bd ${e.doc?'y':'n'}">${e.doc?'Fişli':'Belgesiz'}</span></td><td class="r">${tl(e.amt)}</td><td>${esc(e.note)}</td><td>${e.img||e.path?fimg(e,'thumb'):''}</td></tr>`).join('')||'<tr><td colspan="9">Bu ay masraf yok</td></tr>'}</tbody></table></div>`;
  h+=`<div class="acts" style="margin-top:12px"><button class="btn" data-a="copyx" data-dl="1">Excel'e indir</button><button class="btn ghost" data-a="copyx">Kopyala</button></div><p class="hint">Excel'e indir: ayın masraf listesi. Fiş fotoğrafları her kaydın içinde.</p></section>`;
  return h;
 }
@@ -1209,19 +1214,20 @@ function drawClose(){
  </div></div>`;
 }
 let EXO=0,EX=null,EXI=null,EXD=1,EXF={t:'yakit',a:'',n:''};
-function grab(){const g=id=>document.getElementById(id);if(g('exa'))EXF={t:g('ext')?g('ext').value:EXF.t,a:g('exa').value,n:g('exn').value,d:g('exd')?g('exd').value:EXF.d}}
+function grab(){const g=id=>document.getElementById(id);if(g('exa'))EXF={t:g('ext')?g('ext').value:EXF.t,a:g('exa').value,n:g('exn').value,d:g('exd')?g('exd').value:EXF.d,co:g('exc')?g('exc').value:EXF.co}}
 function openExp(id){EX=id;EXI=null;EXD=1;EXF={t:'yakit',a:'',n:''};MODE='exp';D={};drawExp()}
 function drawExp(){
  const t=S.trips.find(x=>x.id===EX);if(!t)return;const L=t.exp||[],sm=L.reduce((a,e)=>a+e.amt,0);
  layer.innerHTML=`<div class="ov" data-a="ovx"><div class="sh" role="dialog" aria-modal="true" aria-label="Masraflar">
  <div class="row"><h2 class="sp">Masraflar</h2><button class="btn sm ghost" data-a="x">Bitti</button></div>
  <p class="hint">${REG[t.reg].n} · ${fmtR(t)} · ${COMP[t.co]}</p>
- ${L.length?`<div class="card" style="padding:4px 12px;margin-top:10px">${L.map((e,i)=>`<div class="exl">${e.img||e.path?fimg(e):`<span class="nodoc">${e.doc?'Fiş':'Belge<br>siz'}</span>`}<span class="sp"><b>${ET[e.t]}</b> · ${tl(e.amt)}<br><small>${esc(U[e.by]?.n||'')} · ${e.doc?'fişli':'belgesiz'}${e.note?' · '+esc(e.note):''}</small></span><button class="ib" data-a="exdel" data-v="${i}" aria-label="Sil">×</button></div>`).join('')}<div class="exl"><span class="sp"><b>Toplam</b></span><b>${tl(sm)}</b></div></div>`:'<p class="hint">Bu ziyarete henüz masraf girilmedi.</p>'}
+ ${L.length?`<div class="card" style="padding:4px 12px;margin-top:10px">${L.map((e,i)=>`<div class="exl">${e.img||e.path?fimg(e):`<span class="nodoc">${e.doc?'Fiş':'Belge<br>siz'}</span>`}<span class="sp"><b>${ET[e.t]}</b> · ${tl(e.amt)}<br><small>${esc(U[e.by]?.n||'')} · ${e.doc?'fişli':'belgesiz'}${MULTICO?' · '+COMP[expCo(t,e)]:''}${e.note?' · '+esc(e.note):''}</small></span><button class="ib" data-a="exdel" data-v="${i}" aria-label="Sil">×</button></div>`).join('')}<div class="exl"><span class="sp"><b>Toplam</b></span><b>${tl(sm)}</b></div></div>`:'<p class="hint">Bu ziyarete henüz masraf girilmedi.</p>'}
  <h3 style="font-size:20px;margin-top:18px">Yeni masraf</h3>
  <div class="g2"><label class="fld"><span>Tür</span><select id="ext">${Object.entries(ET).map(([k,n])=>`<option value="${k}"${EXF.t===k?' selected':''}>${n}</option>`).join('')}</select></label><label class="fld"><span>Tutar (₺, KDV dahil)</span><input id="exa" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(EXF.a)}"></label></div>
  <div class="fld"><span>Belge</span><div class="seg"><button data-a="exdoc" data-v="1" class="${EXD?'on':''}">Fişli / faturalı</button><button data-a="exdoc" data-v="0" class="${!EXD?'on':''}">Belgesiz</button></div></div>
  ${EXD?`<label class="fld"><span>Fişin fotoğrafı</span><input id="exf" type="file" accept="image/*" capture="environment"></label>${EXI?`<img class="exprev" src="${EXI}" alt="Fiş önizleme">`:''}<p class="hint">Fişten otomatik okuma ileride eklenecek.</p>`:`<p class="hint">Fiş veya fatura alınamayan giderler: otopark, bahşiş, ikram, küçük alımlar. Ne olduğunu açıklamaya yazın.</p>`}
  <label class="fld"><span>Açıklama${EXD?' (isteğe bağlı)':' (zorunlu)'}</span><input id="exn" value="${esc(EXF.n)}" placeholder="${EXD?'Örn. Kula dönüşü yakıt':'Örn. Fabrika önü otopark, fiş verilmedi'}"></label>
+ ${coSel(EXF.co||t.co)}
  <div class="acts" style="margin-top:14px"><button class="btn" data-a="exadd">Masrafı ekle</button></div></div></div>`;
 }
 let rec=null;
@@ -1452,7 +1458,7 @@ document.addEventListener('click',async e=>{
   case'excancel':EXO=0;EXI=null;render();break;
   case'exsave':{grab();const amt=Number(EXF.a);if(!(amt>0)){toast('Tutarı girin');break}
    if(!EXD&&!EXF.n.trim()){toast('Fişsiz giderde açıklama zorunlu');break}
-   const t=S.trips.find(x=>x.id===EX);(t.exp||(t.exp=[])).push({t:EXF.t,amt,doc:EXD,note:EXF.n.trim(),by:S.user,d:EXF.d||TODAY,img:EXD?EXI:null});
+   const t=S.trips.find(x=>x.id===EX);(t.exp||(t.exp=[])).push({t:EXF.t,amt,doc:EXD,note:EXF.n.trim(),by:S.user,d:EXF.d||TODAY,co:EXF.co||t.co,img:EXD?EXI:null});
    const wd=EXD;EXO=0;EXI=null;EXD=1;save();render();toast(wd?'Fiş kaydedildi':'Gider kaydedildi');break}
   case'exdel2':{const t=S.trips.find(x=>x.id===S.tid);t.exp.splice(+v,1);save();render();break}
   case'exdoc':grab();EXD=+v;drawExp();break;
@@ -1461,10 +1467,10 @@ document.addEventListener('click',async e=>{
    if(!(amt>0)){toast('Tutarı girin');break}
    if(!EXD&&!EXF.n.trim()){toast('Belgesiz giderde açıklama zorunlu');break}
    if(EXD&&!EXI)toast('Fiş fotoğrafı eklenmedi; masraf yine de kaydedildi');
-   const t=S.trips.find(x=>x.id===EX);(t.exp||(t.exp=[])).push({t:EXF.t,amt,doc:EXD,note:EXF.n.trim(),by:S.user,d:TODAY,img:EXD?EXI:null});
+   const t=S.trips.find(x=>x.id===EX);(t.exp||(t.exp=[])).push({t:EXF.t,amt,doc:EXD,note:EXF.n.trim(),by:S.user,d:TODAY,co:EXF.co||t.co,img:EXD?EXI:null});
    save();EXI=null;EXF={t:EXF.t,a:'',n:''};drawExp();render();break}
   case'copyx':{
-   const R=repData();const rows=[['Tarih','Kişi','Firma','Navasera payı','Smaltochimica payı','Bölge','Fabrikalar','Tür','Belge','Tutar TL','Açıklama']].concat(R.X.map(({t,e})=>{const n=e.amt*(share(t).N||0),s=e.amt-n;return[e.d,U[e.by]?.n||'',COMP[t.co],String(Math.round(n*100)/100).replace('.',','),String(Math.round(s*100)/100).replace('.',','),REG[t.reg].n,t.stops.map(x=>F[x.f].n).join(', '),ET[e.t],e.doc?'Fişli':'Belgesiz',String(e.amt).replace('.',','),e.note]}));
+   const R=repData();const rows=[['Tarih','Kişi','Firma','Navasera payı','Smaltochimica payı','Bölge','Fabrikalar','Tür','Belge','Tutar TL','Açıklama']].concat(R.X.map(({t,e})=>{const n=e.amt*(expShare(t,e).N||0),s=e.amt-n;return[e.d,U[e.by]?.n||'',COMP[expCo(t,e)],String(Math.round(n*100)/100).replace('.',','),String(Math.round(s*100)/100).replace('.',','),REG[t.reg].n,t.stops.map(x=>F[x.f].n).join(', '),ET[e.t],e.doc?'Fişli':'Belgesiz',String(e.amt).replace('.',','),e.note]}));
    if(b.dataset.dl){dlCSV((a==='copyx'?'masraflar-':'seyahatler-')+S.rep+'.csv',rows);toast('Dosya indirildi');break}
    const txt=rows.map(r=>r.map(x=>String(x).replace(/\t|\n/g,' ')).join('\t')).join('\n');
    try{await navigator.clipboard.writeText(txt);toast('Kopyalandı: Excel\'e yapıştırabilirsiniz')}catch(err){layer.innerHTML=`<div class="ov" data-a="ovx"><div class="sh"><div class="row"><h2 class="sp">Masrafları kopyalayın</h2><button class="btn sm ghost" data-a="x">Kapat</button></div><label class="fld"><span>Hepsini seçip kopyalayın</span><textarea readonly style="min-height:220px;font-size:13px">${esc(txt)}</textarea></label></div></div>`}
