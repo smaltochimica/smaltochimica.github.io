@@ -232,6 +232,7 @@ nav.tabs svg{width:22px;height:22px}
 .stops li::before{counter-increment:s;content:counter(s);font:700 14px Barlow;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;flex:none}
 .stops li span{flex:1}
 .stops li small{color:var(--mut)}
+.xco{font-size:12px;padding:1px 4px;border:1px solid var(--line);border-radius:6px;background:var(--bg);max-width:150px;vertical-align:middle}
 .ib{width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:16px;flex:none}
 .preview{margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--ink);color:var(--bg);display:flex;gap:16px;flex-wrap:wrap;font:600 16px Barlow}
 .preview small{opacity:.7;font-weight:500;display:block;font-size:12px}
@@ -395,6 +396,7 @@ const share=t=>{if(t.co!=='O')return{[t.co]:1};const n=(t.sh===undefined||t.sh==
 const MULTICO=Object.keys(COMP).length>1;
 const expCo=(t,e)=>(e&&e.co)||t.co;
 const expShare=(t,e)=>{const c=expCo(t,e);if(c!=='O')return{[c]:1};const n=(t.sh===undefined||t.sh==='')?50:Number(t.sh);return{N:n/100,S:1-n/100}};
+const coPick=(t,e,i)=>MULTICO?`<select class="xco" data-exco="${i}" data-exct="${t.id}" aria-label="Fişin firması">${Object.entries(COMP).map(([k,n])=>`<option value="${k}"${expCo(t,e)===k?' selected':''}>${n}</option>`).join('')}</select>`:'';
 const coSel=cur=>MULTICO?`<label class="fld"><span>Fiş hangi firmaya ait?</span><select id="exc">${Object.entries(COMP).map(([k,n])=>`<option value="${k}"${cur===k?' selected':''}>${n}</option>`).join('')}</select></label>`:'';
 const coLbl=t=>t.co==='O'?`Ortak ${Math.round(share(t).N*100)}/${Math.round(share(t).S*100)}`:COMP[t.co];
 const PR=['Masse mukavemet arttırıcı','Granilya medyumu','Sır / engob katkısı','Deflokülan','Bağlayıcı','Köpük kesici','Biyosit','Diğer'];
@@ -979,7 +981,7 @@ function tripPage(){
   :`<label class="cam">${IC.cam}<span>Fiş fotoğrafı çek</span><input type="file" id="camf" accept="image/*" capture="environment"></label>
    <button class="btn ghost" data-a="nodoc" style="width:100%;margin-top:8px">Fişsiz gider ekle</button>`}</div>`:''}
  ${t.nights>0||t.ht?(()=>{const o=HT(t.ht);return`<section class="rp"><h3>Konaklama</h3>${o?`<div class="card hcard"><b>${esc(o.n)}</b>${o.city?' · '+esc(o.city):''}${HZ(o.z)?` <span class="hint">(${esc(HZ(o.z).n)})</span>`:''}${o.addr?`<br><small class="hint">${esc(o.addr)}</small>`:''}${o.ph?`<br><small class="hint">Tel: ${esc(o.ph)}</small>`:''}<p style="margin:8px 0 0">Gecelik ${tl(nightP(t))} <span class="hint">${Number(t.htp)?'(ödenen)':'(son bilinen)'}</span> · ${t.nights} gece × ${pp} kişi = <b>${tl(nightP(t)*t.nights*pp)}</b></p><div class="acts">${mapLink(o)}${can?`<button class="btn sm ghost" data-a="hotel" data-v="${t.id}">Değiştir / fiyat gir</button>`:''}</div></div>`:`<p class="hint">Kalınan otel girilmedi. Bütçe ${esc(nightSrc(t))} (${tl(nightP(t))}/gece) ile hesaplanıyor.</p>${can?`<button class="btn ghost" data-a="hotel" data-v="${t.id}" style="width:100%">Kaldığımız oteli gir</button>`:''}`}</section>`})():''}
- <section class="rp"><h3>Girilen fişler (${L.length})</h3>${L.length?`<div class="card" style="padding:4px 12px">${L.map((e,i)=>`<div class="exl">${e.img||e.path?fimg(e):`<span class="nodoc">${e.doc?'Fiş':'Belge<br>siz'}</span>`}<span class="sp"><b>${ET[e.t]}</b> · ${tl(e.amt)}<br><small>${pd(e.d).getDate()} ${MS[pd(e.d).getMonth()]} · ${esc(U[e.by]?.n||'')}${MULTICO?' · '+COMP[expCo(t,e)]:''}${e.note?' · '+esc(e.note):''}</small></span>${can?`<button class="ib" data-a="exdel2" data-v="${i}" aria-label="Sil">×</button>`:''}</div>`).join('')}</div>`:'<p class="hint">Henüz fiş yok.</p>'}</section>
+ <section class="rp"><h3>Girilen fişler (${L.length})</h3>${L.length?`<div class="card" style="padding:4px 12px">${L.map((e,i)=>`<div class="exl">${e.img||e.path?fimg(e):`<span class="nodoc">${e.doc?'Fiş':'Belge<br>siz'}</span>`}<span class="sp"><b>${ET[e.t]}</b> · ${tl(e.amt)}<br><small>${pd(e.d).getDate()} ${MS[pd(e.d).getMonth()]} · ${esc(U[e.by]?.n||'')}${e.note?' · '+esc(e.note):''}</small>${can?coPick(t,e,i):(MULTICO?'<br><small>'+COMP[expCo(t,e)]+'</small>':'')}</span>${can?`<button class="ib" data-a="exdel2" data-v="${i}" aria-label="Sil">×</button>`:''}</div>`).join('')}</div>`:'<p class="hint">Henüz fiş yok.</p>'}</section>
  <section class="rp"><h3>Seyahat maliyeti</h3>
  <div class="tiles"><div class="tile"><b>${nf.format(c.km)}</b><span>km ${c.real?'(gösterge)':'(tahmini)'}</span></div><div class="tile"><b>${days}</b><span>gün · ${t.nights} gece</span></div><div class="tile"><b>${tl(tot)}</b><span>fişlerle toplam</span></div><div class="tile"><b>${tl(tot/pp)}</b><span>kişi başı</span></div></div>
  <table><tr><th>Kalem</th><th class="r">Gerçek (fiş)</th><th class="r">Tahmini</th></tr>
@@ -1221,7 +1223,7 @@ function drawExp(){
  layer.innerHTML=`<div class="ov" data-a="ovx"><div class="sh" role="dialog" aria-modal="true" aria-label="Masraflar">
  <div class="row"><h2 class="sp">Masraflar</h2><button class="btn sm ghost" data-a="x">Bitti</button></div>
  <p class="hint">${REG[t.reg].n} · ${fmtR(t)} · ${COMP[t.co]}</p>
- ${L.length?`<div class="card" style="padding:4px 12px;margin-top:10px">${L.map((e,i)=>`<div class="exl">${e.img||e.path?fimg(e):`<span class="nodoc">${e.doc?'Fiş':'Belge<br>siz'}</span>`}<span class="sp"><b>${ET[e.t]}</b> · ${tl(e.amt)}<br><small>${esc(U[e.by]?.n||'')} · ${e.doc?'fişli':'belgesiz'}${MULTICO?' · '+COMP[expCo(t,e)]:''}${e.note?' · '+esc(e.note):''}</small></span><button class="ib" data-a="exdel" data-v="${i}" aria-label="Sil">×</button></div>`).join('')}<div class="exl"><span class="sp"><b>Toplam</b></span><b>${tl(sm)}</b></div></div>`:'<p class="hint">Bu ziyarete henüz masraf girilmedi.</p>'}
+ ${L.length?`<div class="card" style="padding:4px 12px;margin-top:10px">${L.map((e,i)=>`<div class="exl">${e.img||e.path?fimg(e):`<span class="nodoc">${e.doc?'Fiş':'Belge<br>siz'}</span>`}<span class="sp"><b>${ET[e.t]}</b> · ${tl(e.amt)}<br><small>${esc(U[e.by]?.n||'')} · ${e.doc?'fişli':'belgesiz'}${e.note?' · '+esc(e.note):''}</small>${coPick(t,e,i)}</span><button class="ib" data-a="exdel" data-v="${i}" aria-label="Sil">×</button></div>`).join('')}<div class="exl"><span class="sp"><b>Toplam</b></span><b>${tl(sm)}</b></div></div>`:'<p class="hint">Bu ziyarete henüz masraf girilmedi.</p>'}
  <h3 style="font-size:20px;margin-top:18px">Yeni masraf</h3>
  <div class="g2"><label class="fld"><span>Tür</span><select id="ext">${Object.entries(ET).map(([k,n])=>`<option value="${k}"${EXF.t===k?' selected':''}>${n}</option>`).join('')}</select></label><label class="fld"><span>Tutar (₺, KDV dahil)</span><input id="exa" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(EXF.a)}"></label></div>
  <div class="fld"><span>Belge</span><div class="seg"><button data-a="exdoc" data-v="1" class="${EXD?'on':''}">Fişli / faturalı</button><button data-a="exdoc" data-v="0" class="${!EXD?'on':''}">Belgesiz</button></div></div>
@@ -1276,6 +1278,7 @@ document.addEventListener('change',e=>{
  if(el.dataset.toll){S.toll[el.dataset.toll]=Math.max(0,Number(el.value)||0);S.tollU[el.dataset.toll]={d:TODAY,by:S.user};save();render();toast('Kaydedildi');return}
  if(el.dataset.tl){const o=S.tolls.find(x=>x.id===el.dataset.tl);if(o){if(el.dataset.tf==='p')o.p=Math.max(0,Number(el.value)||0);else o.n=el.value.trim();o.d=TODAY;o.by=S.user;save();render();toast('Kaydedildi')}return}
  if(el.dataset.hzid){const o=HZ(el.dataset.hzid);if(o){o[el.dataset.hf]=el.dataset.hf==='p'?Number(el.value)||0:el.value;save();toast('Kaydedildi')}return}
+ if(el.dataset.exco!==undefined){const tt=S.trips.find(x=>x.id===el.dataset.exct);const ex=tt&&(tt.exp||[])[+el.dataset.exco];if(ex){ex.co=el.value;save();render();if(MODE==='exp')drawExp();toast('Fişin firması güncellendi')}return}
  if(el.dataset.vid){const o=S.veh.find(x=>x.id===el.dataset.vid);if(o){const f=el.dataset.vf;if(f==='c'){const n=Number(el.value)||0;if(n>0)o.c=n;else delete o.c}else if(f==='t')o.t=el.value;else o[f]=el.value.trim();save();render();toast('Kaydedildi')}return}
  if(el.dataset.fp){const k=el.dataset.fp,p=Number(el.value)||0;S.fpm=S.fpm||{};if(p>0)S.fpm[k]={p,d:TODAY,src:'Elle: '+(U[S.user]?.n||''),by:S.user};else delete S.fpm[k];save();render();toast('Kaydedildi');return}
 });
