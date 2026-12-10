@@ -400,7 +400,7 @@ const pcol=t=>{const cs=t.ppl.map(p=>U[p]?.c||'#888');if(cs.length<2)return cs[0
 const tbg=t=>S.cm==='bolge'?REG[t.reg].c:pcol(t);
 const ini=n=>{const u=USERS.find(x=>x.n===n);return u&&u.a||n.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase()};
 const DEF_SET={fuel:48,elec:9,hotel:2500,meal:600,spd:80,rf:1.25,gap:45};
-const DEF_VEH=[{id:'v1',n:'TOGG',pl:'34 PVY 612',t:'ev',tl:420},{id:'v2',n:'VW Jetta',pl:'34 SK 7132',t:'benzin',tl:600},{id:'v3',n:'VW Caddy',pl:'26 VH 444',t:'benzin',tl:500},{id:'v4',n:'Skoda Octavia',pl:'34 NGL 572',t:'benzin',tl:550},{id:'v5',n:'VW Passat',pl:'34 HIG 473',t:'benzin',tl:600}];
+const DEF_VEH=[{id:'v1',n:'TOGG',pl:'34 PVY 612',t:'ev',tl:420},{id:'v2',n:'VW Jetta',pl:'34 SK 7132',t:'benzin',tl:600},{id:'v3',n:'VW Caddy',pl:'26 VH 444',t:'benzin',tl:500},{id:'v4',n:'Skoda Superb',pl:'34 NGL 572',t:'benzin',tl:550},{id:'v5',n:'VW Passat',pl:'34 HIG 473',t:'benzin',tl:600}];
 const vName=v=>v.n+(v.pl?' · '+v.pl:'')+(v.t==='ev'?' (elektrikli)':v.t==='dizel'?' (dizel)':' (benzinli)');
 // Model bazında ortalama tüketim (100 km): katalog karma değerleri ve kullanıcı ortalamalarından, yol kullanımına göre yuvarlanmış
 const CONS=[[/togg/i,19.7],[/jetta/i,6.5],[/caddy/i,7.3],[/octavia/i,6.0],[/passat/i,6.3],[/superb/i,6.5],[/doblo/i,6.0]];
@@ -538,6 +538,11 @@ const monthOpts=()=>{const y=new Date().getFullYear();let o='';for(const yy of [
 const hav=(a,b)=>{const r=Math.PI/180,dl=(b.lat-a.lat)*r,dg=(b.lng-a.lng)*r,x=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dg/2)**2;return 12742*Math.asin(Math.sqrt(x))};
 const route=t=>{const pts=[BASE,...t.stops.filter(s=>s.ok!==0).map(s=>F[s.f]),BASE];let km=0;for(let i=1;i<pts.length;i++)km+=hav(pts[i-1],pts[i])*S.set.rf;km+=Number(t.xkm)||0;return{km:Math.round(km),h:Math.round(km/S.set.spd*10)/10}};
 const VH=id=>S.veh.find(v=>v.id===id)||S.veh[0];
+const vUsed=id=>S.trips.filter(t=>t.veh===id).length;
+const plN=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const vDup=v=>!!plN(v.pl)&&S.veh.some(x=>x.id!==v.id&&plN(x.pl)===plN(v.pl));
+const FT={benzin:'Benzin',dizel:'Dizel',ev:'Elektrik'};
+function vehCard(){return`<div class="card" style="margin-top:12px"><h3 style="font-size:20px">Araçlar</h3><p class="hint">Model, plaka ve yakıt türünü buradan düzenleyebilir, yeni araç ekleyebilirsiniz. Tüketim modelin ortalamasından otomatik gelir; kendi ortalamanızı biliyorsanız yazın. Maliyet = tüketim × güncel yakıt fiyatı.</p>${S.veh.map(v=>{const u=vUsed(v.id);return`<div class="hrow"><input class="hn" data-vid="${v.id}" data-vf="n" value="${esc(v.n||'')}" placeholder="Model (ör. Skoda Superb)" aria-label="Model"><input data-vid="${v.id}" data-vf="pl" value="${esc(v.pl||'')}" placeholder="Plaka" aria-label="Plaka"><select data-vid="${v.id}" data-vf="t" aria-label="Yakıt türü">${Object.keys(FT).map(k=>`<option value="${k}"${(v.t||'benzin')===k?' selected':''}>${FT[k]}</option>`).join('')}</select><input type="number" step="0.1" min="0" data-vid="${v.id}" data-vf="c" value="${nf1.format(vCons(v)).replace(',','.')}" aria-label="100 km tüketimi"><button class="ib" data-a="vdel" data-v="${v.id}" aria-label="Aracı sil">×</button></div><p class="hint" style="margin:2px 0 0">${nf1.format(vCons(v))} ${unitOf(v)} / 100 km → ${tl(vTl(v))} / 100 km${u?` · ${u} seyahatte kullanılmış`:''}</p>${vDup(v)?`<div class="warn" style="margin-top:4px">Bu plaka listede birden fazla araçta var.</div>`:''}`}).join('')}<div class="acts" style="margin-top:12px"><button class="btn sm ghost" data-a="vadd">+ Araç ekle</button></div></div>`}
 const legs=t=>{const P=[BASE,...t.stops.filter(s=>s.ok!==0).map(s=>F[s.f]),BASE];const L=[];for(let i=1;i<P.length;i++)L.push({n:P[i].n,km:Math.round(hav(P[i-1],P[i])*S.set.rf)});return L};
 const loopKm=fs=>{const P=[BASE,...fs,BASE];let k=0;for(let i=1;i<P.length;i++)k+=hav(P[i-1],P[i]);return k*S.set.rf};
 function bestOrder(stops){const n=stops.length;if(n<3||n>8)return null;const idx=[...Array(n).keys()];let best=null,bk=Infinity;
@@ -1098,7 +1103,7 @@ function setView(){
  <label class="fld"><span>"Uzun süredir gidilmedi" uyarısı (gün)</span><input type="number" min="1" data-s="gap" value="${s.gap}"></label>
  <p class="hint">Mesafe, fabrika konumlarından yaklaşık hesaplanır. Göstergeden km girilirse gerçek km kullanılır.</p></div>
  ${fuelCard()}
- <div class="card" style="margin-top:12px"><h3 style="font-size:20px">Araçlar</h3><p class="hint">Tüketimler modelin ortalama değerinden otomatik gelir; maliyet = tüketim × güncel yakıt fiyatı. Kendi ortalamanızı biliyorsanız yazabilirsiniz.</p>${S.veh.map((v,i)=>`<label class="fld"><span>${esc(vName(v))} · ${unitOf(v)} / 100 km → ${tl(vTl(v))} / 100 km</span><input type="number" step="0.1" min="0" data-v="${i}" value="${nf1.format(vCons(v)).replace(',','.')}"></label>`).join('')}</div>
+ ${vehCard()}
  <div class="card" style="margin-top:12px"><h3 style="font-size:20px">Fabrikalar</h3><table class="stack" style="margin-top:8px"><thead><tr><th>Fabrika</th><th>Bölge</th><th class="r">Eskişehir'den</th></tr></thead><tbody>${FAC.map(f=>{const km=Math.round(hav(BASE,f)*S.set.rf);return`<tr><td><b>${esc(f.n)}</b> <span class="hint">${esc(f.c)}</span></td><td>${REG[f.r].n}</td><td class="r">${km} km · ${nf1.format(km/S.set.spd)} sa</td></tr>`}).join('')}</tbody></table><p class="hint">Yeni fabrika "Fabrika" sekmesinden ya da plan yaparken eklenir.</p></div>
  <div class="card" style="margin-top:12px"><h3 style="font-size:20px">Kullanıcılar</h3>${USERS.map(u=>`<div class="row" style="padding:6px 0"><span class="av" style="background:${u.c};color:#fff">${ini(u.n)}</span><span class="sp"><b>${esc(u.n)}</b><br><span class="hint">${u.r}</span><br><small class="hint">${u.e?esc(u.e):'<i>e-posta bekleniyor</i>'}</small></span></div>`).join('')}<p class="hint">Yeni kullanıcı veritabanı panelinden eklenir.</p></div>
  ${tollCard()}
@@ -1265,7 +1270,7 @@ document.addEventListener('change',e=>{
  if(el.dataset.toll){S.toll[el.dataset.toll]=Math.max(0,Number(el.value)||0);S.tollU[el.dataset.toll]={d:TODAY,by:S.user};save();render();toast('Kaydedildi');return}
  if(el.dataset.tl){const o=S.tolls.find(x=>x.id===el.dataset.tl);if(o){if(el.dataset.tf==='p')o.p=Math.max(0,Number(el.value)||0);else o.n=el.value.trim();o.d=TODAY;o.by=S.user;save();render();toast('Kaydedildi')}return}
  if(el.dataset.hzid){const o=HZ(el.dataset.hzid);if(o){o[el.dataset.hf]=el.dataset.hf==='p'?Number(el.value)||0:el.value;save();toast('Kaydedildi')}return}
- if(el.closest('#app')&&el.dataset.v!==undefined&&el.type==='number'){S.veh[+el.dataset.v].c=Number(el.value)||0;save();render();toast('Kaydedildi')}
+ if(el.dataset.vid){const o=S.veh.find(x=>x.id===el.dataset.vid);if(o){const f=el.dataset.vf;if(f==='c'){const n=Number(el.value)||0;if(n>0)o.c=n;else delete o.c}else if(f==='t')o.t=el.value;else o[f]=el.value.trim();save();render();toast('Kaydedildi')}return}
  if(el.dataset.fp){const k=el.dataset.fp,p=Number(el.value)||0;S.fpm=S.fpm||{};if(p>0)S.fpm[k]={p,d:TODAY,src:'Elle: '+(U[S.user]?.n||''),by:S.user};else delete S.fpm[k];save();render();toast('Kaydedildi');return}
 });
 
@@ -1275,7 +1280,7 @@ document.addEventListener('click',async e=>{
  if(a==='ovx'){if(e.target===b)close();return}
  e.preventDefault();
  const T=id=>S.trips.find(t=>t.id===id);
- if(me()&&me().acc&&['new','edit','del','close','cancel','uncancel','savep','trip','pnote','pnsave','pndel','fxnew','fxedit','fxplan','fxsave','fxdel','fcsave','todo','plantodo','evnew','tladd','tldel','tollapply','ropt','kask','kdel','kmic','konay'].includes(a)){toast('Muhasebe hesabı seyahatleri yalnızca görüntüleyebilir');return}
+ if(me()&&me().acc&&['new','edit','del','close','cancel','uncancel','savep','trip','pnote','pnsave','pndel','fxnew','fxedit','fxplan','fxsave','fxdel','fcsave','todo','plantodo','evnew','tladd','tldel','tollapply','vadd','vdel','ropt','kask','kdel','kmic','konay'].includes(a)){toast('Muhasebe hesabı seyahatleri yalnızca görüntüleyebilir');return}
  switch(a){
   case'dologin':{const em=document.getElementById('lge').value.trim(),pw=document.getElementById('lgp').value;if(!em||!pw){toast('E-posta ve şifreyi girin');break}
    b.disabled=true;const r=await sb.auth.signInWithPassword({email:em,password:pw});b.disabled=false;
@@ -1334,6 +1339,8 @@ document.addEventListener('click',async e=>{
    if(r==='paylas')toast('Paylaş menüsünden "Takvim"i seçin');else if(r==='indir')toast('Takvim dosyası indirildi');else if(r==='ac')toast('Dosya yeni sekmede açıldı');else if(r==='yok')toast('Dosya oluşturulamadı');break}
   case'olkcopy':try{await navigator.clipboard.writeText(v);toast('Bağlantı kopyalandı')}catch(err){toast('Kopyalanamadı; bağlantıyı seçip kopyalayın')}break;
   case'tollapply':S.toll[v]=tollAvg(v);S.tollU[v]={d:TODAY,by:S.user};save();render();toast('Güncellendi');break;
+  case'vadd':{let i=1;while(S.veh.some(x=>x.id==='v'+i))i++;const id='v'+i;S.veh.push({id,n:'Yeni araç',pl:'',t:'benzin'});save();render();setTimeout(()=>{const el=document.querySelector('[data-vid="'+id+'"][data-vf="n"]');if(el){el.focus();el.select();el.scrollIntoView({block:'center'})}},60);break}
+  case'vdel':{if(S.veh.length<2){toast('En az bir araç kalmalı');break}const o=S.veh.find(x=>x.id===v);if(!o)break;const n=vUsed(v);if(n){toast(`${o.n||'Bu araç'} ${n} seyahatte kullanılmış, silinemez`);break}S.veh=S.veh.filter(x=>x.id!==v);save();render();toast('Araç silindi');break}
   case'tladd':S.tolls.push({id:'tl'+Date.now().toString(36),n:'',p:0,d:TODAY,by:S.user});save();render();break;
   case'tldel':S.tolls=S.tolls.filter(x=>x.id!==v);save();render();toast('Silindi');break;
   case'hedit':openHotel(null,v);break;
