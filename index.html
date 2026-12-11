@@ -135,6 +135,9 @@ header.top{display:flex;align-items:center;gap:10px;padding:14px 0 10px;position
 .trc p{margin:4px 0 0;font-size:14px}
 .sumr{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 .hrow.hz{grid-template-columns:minmax(0,1fr) 110px 40px!important}
+.orph{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:8px}
+.orph>div{border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--card);text-align:center}
+.orph img{width:100%;max-height:180px;object-fit:contain;border-radius:6px;display:block;margin-bottom:6px}
 .hn1{display:grid;grid-template-columns:62px minmax(0,1fr) 92px;gap:8px;align-items:center;margin-top:8px}
 .hn1 .hd{font-size:13px;color:var(--muted);white-space:nowrap}
 .hn1 .hv{font-size:15px;overflow:hidden;text-overflow:ellipsis}
@@ -541,6 +544,25 @@ async function hydrateImgs(){const els=[...document.querySelectorAll('img[data-f
  if(need.length&&navigator.onLine){const r=await sb.storage.from('fisler').createSignedUrls(need,3600);if(!r.error)(r.data||[]).forEach(x=>{if(x.signedUrl)IMGU.set(x.path,x.signedUrl)})}
  els.forEach(e=>{const u=IMGU.get(e.dataset.fp);if(u)e.src=u})}
 new MutationObserver(()=>{clearTimeout(window.__hy);window.__hy=setTimeout(hydrateImgs,50)}).observe(document.documentElement,{childList:true,subtree:true});
+const binList=t=>((t&&t.exbin)||[]).map((x,i)=>({x,i})).filter(o=>diff(o.x.del||TODAY,TODAY)<=30).reverse();
+let ORPH={tid:null,loading:0,err:'',files:[]};
+const exDesc=e=>`${ET[e.t]} · ${tl(e.amt)}${e.note?' · '+e.note:''}`;
+function exBin(t,i){const L=t.exp||[];const e=L[i];if(!e)return false;
+ if(!confirm('Bu fişi silmek istiyor musunuz?\n\n'+exDesc(e)+'\n\nSilinen fiş 30 gün "Silinen fişler" bölümünde kalır; oradan geri alabilirsiniz.'))return false;
+ (t.exbin||(t.exbin=[])).push({...e,del:TODAY,delby:S.user});L.splice(i,1);return true}
+async function findOrph(tid){const t=TF(tid);if(!t)return;ORPH={tid,loading:1,err:'',files:[]};render();
+ try{const r=await sb.storage.from('fisler').list(tid,{limit:200});if(r.error)throw r.error;
+  const used=new Set([...(t.exp||[]),...(t.exbin||[])].map(e=>e.path).filter(Boolean));
+  const f=(r.data||[]).filter(o=>o.name&&!o.name.endsWith('/')).map(o=>tid+'/'+o.name).filter(x=>!used.has(x));
+  ORPH={tid,loading:0,err:'',files:f}}catch(e){ORPH={tid,loading:0,err:'Fotoğraflara şu an ulaşılamadı. İnternete bağlı olduğunuzdan emin olup tekrar deneyin.',files:[]}}
+ render()}
+function binSec(t,can){if(!can)return'';const B=binList(t);const O=ORPH.tid===t.id;
+ return`<section class="rp"><h3>Silinen fişler${B.length?' ('+B.length+')':''}</h3>`+
+ (B.length?`<div class="card" style="padding:4px 12px">${B.map(({x,i})=>`<div class="exl">${x.img||x.path?fimg(x):`<span class="nodoc">${x.doc?'Fiş':'Belge<br>siz'}</span>`}<span class="sp"><b>${ET[x.t]}</b> · ${tl(x.amt)}<br><small>${pd(x.d).getDate()} ${MS[pd(x.d).getMonth()]} · ${esc(U[x.by]?.n||'')}${x.note?' · '+esc(x.note):''}</small><br><small class="hint">${pd(x.del).getDate()} ${MS[pd(x.del).getMonth()]} tarihinde ${esc(U[x.delby]?.n||'')} sildi</small></span><button class="btn sm ghost" data-a="exundo" data-v="${i}" data-id="${t.id}">Geri al</button></div>`).join('')}</div>`
+  :'<p class="hint">Son 30 günde silinmiş fiş yok.</p>')+
+ `<p class="hint" style="margin-top:8px">Daha önce silinen bir fişin fotoğrafı depoda durmuş olabilir.</p><div class="acts"><button class="btn sm ghost" data-a="orph" data-v="${t.id}">Sahipsiz fiş fotoğraflarını ara</button></div>`+
+ (O?(ORPH.loading?'<p class="hint">Aranıyor…</p>':ORPH.err?`<p class="hint">${esc(ORPH.err)}</p>`:ORPH.files.length?`<p class="hint" style="margin-top:8px">Hiçbir fişe bağlı olmayan ${ORPH.files.length} fotoğraf bulundu. Tutarı fotoğraftan okuyup geri ekleyin.</p><div class="orph">${ORPH.files.map(f=>`<div><img data-fp="${esc(f)}" alt="Fiş"><button class="btn sm" data-a="orphadd" data-v="${esc(f)}" data-id="${t.id}">Bu fişi geri ekle</button></div>`).join('')}</div>`:'<p class="hint">Bu seyahatte sahipsiz fotoğraf bulunamadı.</p>'):'')+
+ '</section>'}
 const fimg=(e,c)=>e.img?`<img${c?` class="${c}"`:''} src="${e.img}" alt="Fiş">`:`<img${c?` class="${c}"`:''} data-fp="${esc(e.path)}" alt="Fiş">`;
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&'ontouchend' in document);
 async function dlFile(name,text,type){const b=new Blob([text],{type});
@@ -990,7 +1012,7 @@ function tripPage(){
  ${t.ofis?`<h2 style="font-size:30px;margin:2px 0 4px">Eskişehir · seyahat dışı</h2><p class="hint" style="margin:0">${MON[pd(t.start).getMonth()]} ${pd(t.start).getFullYear()} · ${esc(U[t.ppl[0]]?.n||'')} · Şehir içinde yapılan şirket harcamaları. Firmayı her fişte seçin.</p>`:`<h2 style="font-size:30px;margin:2px 0 4px">${esc(REG[t.reg].n)} · ${fmtR(t)}</h2>
  <p class="hint" style="margin:0">${t.stops.map(x=>esc(F[x.f].n)).join(' → ')} · ${t.ppl.map(p=>esc(U[p].n)).join(', ')} · ${esc(vName(VH(t.veh)))} · ${coLbl(t)}</p>`}
  ${can?`<div class="camw">
-  ${open?`<div class="card" style="margin-top:12px">${EXE!==null?`<p style="margin:0 0 8px"><b>Fişi düzelt</b> · yanlış girdiğiniz bilgileri değiştirip Güncelle'ye basın.</p>`:''}${EXI?`<img class="exprev" src="${EXI}" alt="Fiş" style="max-width:100%;max-height:260px">`:(EXE!==null&&EXD&&(exOrig()?.img||exOrig()?.path)?`${fimg(exOrig(),'exprev')}<p class="hint" style="margin:6px 0 0">Fişin fotoğrafı duruyor. Değiştirmek isterseniz kaydettikten sonra yeni fiş çekin.</p>`:'<p style="margin:0"><b>Fişsiz gider</b> · ne olduğunu açıklamaya yazın.</p>')}
+  ${open?`<div class="card" style="margin-top:12px">${EXE!==null?`<p style="margin:0 0 8px"><b>Fişi düzelt</b> · yanlış girdiğiniz bilgileri değiştirip Güncelle'ye basın.</p>`:''}${EXPATH?`${exPrev()}<p class="hint" style="margin:6px 0 0">Depoda bulunan fiş fotoğrafı. Tutarı ve türünü girip kaydedin.</p>`:EXI?`<img class="exprev" src="${EXI}" alt="Fiş" style="max-width:100%;max-height:260px">`:(EXE!==null&&EXD&&(exOrig()?.img||exOrig()?.path)?`${fimg(exOrig(),'exprev')}<p class="hint" style="margin:6px 0 0">Fişin fotoğrafı duruyor. Değiştirmek isterseniz kaydettikten sonra yeni fiş çekin.</p>`:'<p style="margin:0"><b>Fişsiz gider</b> · ne olduğunu açıklamaya yazın.</p>')}
    <div class="fld"><span>Ne için?</span><div class="chips">${Object.entries(ET).map(([k,n])=>`<button class="pc${EXF.t===k?' on':''}" data-a="ext" data-v="${k}">${n}</button>`).join('')}</div></div>
    <div class="g2"><label class="fld"><span>Tutar (₺, KDV dahil)</span><input id="exa" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(EXF.a)}"></label><label class="fld"><span>Tarih</span><input id="exd" type="date" value="${EXF.d||TODAY}"></label></div>
    <label class="fld"><span>Açıklama${EXD?' (isteğe bağlı)':' (zorunlu)'}</span><input id="exn" value="${esc(EXF.n)}" placeholder="${EXD?'Örn. Turgutlu akşam yemeği':'Örn. Fabrika önü otopark, fiş verilmedi'}"></label>
@@ -1000,7 +1022,7 @@ function tripPage(){
   :`<label class="cam">${IC.cam}<span>Fiş fotoğrafı çek</span><input type="file" id="camf" accept="image/*" capture="environment"></label>
    <button class="btn ghost" data-a="nodoc" style="width:100%;margin-top:8px">Fişsiz gider ekle</button>`}</div>`:''}
  ${t.nights>0||t.ht||t.hl?(()=>{const ND=nightDates(t);const HS=stayList(t);return`<section class="rp"><h3>Konaklama</h3>${ND.length?`<p class="hint">Her gece ayrı otel seçebilirsiniz. Boş bıraktığınız geceler ${esc(nightSrc(t))} ile hesaplanır.</p>${ND.map(d=>{const o=HT(stayHt(t,d)),s=stayOf(t,d);return`<div class="hn1"><span class="hd">${pd(d).getDate()} ${MS[pd(d).getMonth()]}</span>${can?`<select data-hld="${d}" data-hlt="${t.id}" aria-label="${pd(d).getDate()} ${MS[pd(d).getMonth()]} gecesi oteli"><option value="">Belli değil · bölge fiyatı</option>${S.hotels.map(x=>`<option value="${x.id}"${stayHt(t,d)===x.id?' selected':''}>${esc(x.n)}${x.city?' · '+esc(x.city):''}</option>`).join('')}<option value="__new">+ Yeni otel…</option></select><input type="number" min="0" step="50" data-hlp="${d}" data-hlt="${t.id}" value="${s&&Number(s.p)>0?s.p:''}" placeholder="${Math.round(stayP(t,d))}" aria-label="Gecelik fiyat">`:`<span class="hv">${o?esc(o.n):'—'}</span><span class="r">${tl(stayP(t,d))}</span>`}</div>`}).join('')}`:'<p class="hint">Bu seyahatte konaklama yok.</p>'}${HS.length?`<div class="card hcard" style="margin-top:10px">${HS.map(o=>`<div style="margin:4px 0"><b>${esc(o.n)}</b>${o.city?' · '+esc(o.city):''}${o.addr?`<br><small class="hint">${esc(o.addr)}</small>`:''}${o.ph?`<br><small class="hint">Tel: ${esc(o.ph)}</small>`:''} ${mapLink(o)}</div>`).join('')}</div>`:''}${ND.length?`<p style="margin:10px 0 0">${ND.length} gece × ${pp} kişi = <b>${tl(hotelCost(t))}</b></p>`:''}${can?`<div class="acts" style="margin-top:8px"><button class="btn sm ghost" data-a="hnew">+ Otel rehberine yeni otel</button></div>`:''}</section>`})():''}
- <section class="rp"><h3>Girilen fişler (${L.length})</h3>${L.length?`<div class="card" style="padding:4px 12px">${L.map((e,i)=>`<div class="exl">${e.img||e.path?fimg(e):`<span class="nodoc">${e.doc?'Fiş':'Belge<br>siz'}</span>`}<span class="sp"><b>${ET[e.t]}</b> · ${tl(e.amt)}<br><small>${pd(e.d).getDate()} ${MS[pd(e.d).getMonth()]} · ${esc(U[e.by]?.n||'')}${e.note?' · '+esc(e.note):''}${e.ed?' · düzeltildi':''}</small>${can?coPick(t,e,i):(MULTICO?'<br><small>'+COMP[expCo(t,e)]+'</small>':'')}</span>${can?`<button class="ib" data-a="exedit" data-v="${i}" aria-label="Düzelt">✎</button><button class="ib" data-a="exdel2" data-v="${i}" aria-label="Sil">×</button>`:''}</div>`).join('')}</div>`:'<p class="hint">Henüz fiş yok.</p>'}</section>
+ <section class="rp"><h3>Girilen fişler (${L.length})</h3>${L.length?`<div class="card" style="padding:4px 12px">${L.map((e,i)=>`<div class="exl">${e.img||e.path?fimg(e):`<span class="nodoc">${e.doc?'Fiş':'Belge<br>siz'}</span>`}<span class="sp"><b>${ET[e.t]}</b> · ${tl(e.amt)}<br><small>${pd(e.d).getDate()} ${MS[pd(e.d).getMonth()]} · ${esc(U[e.by]?.n||'')}${e.note?' · '+esc(e.note):''}${e.ed?' · düzeltildi':''}</small>${can?coPick(t,e,i):(MULTICO?'<br><small>'+COMP[expCo(t,e)]+'</small>':'')}</span>${can?`<button class="ib" data-a="exedit" data-v="${i}" aria-label="Düzelt">✎</button><button class="ib" data-a="exdel2" data-v="${i}" aria-label="Sil">×</button>`:''}</div>`).join('')}</div>`:'<p class="hint">Henüz fiş yok.</p>'}</section>${binSec(t,can)}
  ${t.ofis?`<p class="hint" style="margin-top:12px">Bu ay toplam: <b>${tl(tot)}</b>${MULTICO?' · '+Object.entries(COMP).filter(([k])=>k!=='O').map(([k,n])=>n+' '+tl(L.filter(e=>expCo(t,e)===k).reduce((a,e)=>a+e.amt,0))).join(' · '):''}</p>`:`<section class="rp"><h3>Seyahat maliyeti</h3>
  <div class="tiles"><div class="tile"><b>${nf.format(c.km)}</b><span>km ${c.real?'(gösterge)':'(tahmini)'}</span></div><div class="tile"><b>${days}</b><span>gün · ${t.nights} gece</span></div><div class="tile"><b>${tl(tot)}</b><span>fişlerle toplam</span></div><div class="tile"><b>${tl(tot/pp)}</b><span>kişi başı</span></div></div>
  <table><tr><th>Kalem</th><th class="r">Gerçek (fiş)</th><th class="r">Tahmini</th></tr>
@@ -1234,18 +1256,19 @@ function drawClose(){
  <div class="acts" style="margin-top:16px"><button class="btn" data-a="savec">Kapat ve takvime işle</button></div>
  </div></div>`;
 }
-let EXO=0,EX=null,EXI=null,EXD=1,EXE=null,EXF={t:'yakit',a:'',n:''};
+let EXO=0,EX=null,EXI=null,EXD=1,EXE=null,EXPATH=null,EXF={t:'yakit',a:'',n:''};
 const exTrip=()=>TF(EX)||TF(S.tid);
+const exPrev=()=>EXPATH?`<img class="exprev" data-fp="${esc(EXPATH)}" alt="Fiş">`:'';
 const exOrig=()=>{if(EXE===null)return null;const t=exTrip();return t&&(t.exp||[])[EXE]||null};
-function exLoad(i){const t=exTrip();const o=t&&(t.exp||[])[i];if(!o)return false;EXE=i;EXI=null;EXD=o.doc?1:0;EXF={t:o.t,a:String(o.amt),n:o.note||'',d:o.d||TODAY,co:o.co||t.co};return true}
+function exLoad(i){const t=exTrip();const o=t&&(t.exp||[])[i];if(!o)return false;EXE=i;EXI=null;EXPATH=null;EXD=o.doc?1:0;EXF={t:o.t,a:String(o.amt),n:o.note||'',d:o.d||TODAY,co:o.co||t.co};return true}
 function grab(){const g=id=>document.getElementById(id);if(g('exa'))EXF={t:g('ext')?g('ext').value:EXF.t,a:g('exa').value,n:g('exn').value,d:g('exd')?g('exd').value:EXF.d,co:g('exc')?g('exc').value:EXF.co}}
-function openExp(id){EX=id;EXI=null;EXD=1;EXE=null;EXF={t:'yakit',a:'',n:''};MODE='exp';D={};drawExp()}
+function openExp(id){EX=id;EXI=null;EXD=1;EXE=null;EXPATH=null;EXF={t:'yakit',a:'',n:''};MODE='exp';D={};drawExp()}
 function drawExp(){
  const t=TF(EX);if(!t)return;const L=t.exp||[],sm=L.reduce((a,e)=>a+e.amt,0);
  layer.innerHTML=`<div class="ov" data-a="ovx"><div class="sh" role="dialog" aria-modal="true" aria-label="Masraflar">
  <div class="row"><h2 class="sp">Masraflar</h2><button class="btn sm ghost" data-a="x">Bitti</button></div>
  <p class="hint">${REG[t.reg].n} · ${fmtR(t)} · ${COMP[t.co]}</p>
- ${L.length?`<div class="card" style="padding:4px 12px;margin-top:10px">${L.map((e,i)=>`<div class="exl">${e.img||e.path?fimg(e):`<span class="nodoc">${e.doc?'Fiş':'Belge<br>siz'}</span>`}<span class="sp"><b>${ET[e.t]}</b> · ${tl(e.amt)}<br><small>${esc(U[e.by]?.n||'')} · ${e.doc?'fişli':'belgesiz'}${e.note?' · '+esc(e.note):''}${e.ed?' · düzeltildi':''}</small>${coPick(t,e,i)}</span><button class="ib" data-a="exedit" data-v="${i}" aria-label="Düzelt">✎</button><button class="ib" data-a="exdel" data-v="${i}" aria-label="Sil">×</button></div>`).join('')}<div class="exl"><span class="sp"><b>Toplam</b></span><b>${tl(sm)}</b></div></div>`:'<p class="hint">Bu ziyarete henüz masraf girilmedi.</p>'}
+ ${L.length?`<div class="card" style="padding:4px 12px;margin-top:10px">${L.map((e,i)=>`<div class="exl">${e.img||e.path?fimg(e):`<span class="nodoc">${e.doc?'Fiş':'Belge<br>siz'}</span>`}<span class="sp"><b>${ET[e.t]}</b> · ${tl(e.amt)}<br><small>${esc(U[e.by]?.n||'')} · ${e.doc?'fişli':'belgesiz'}${e.note?' · '+esc(e.note):''}${e.ed?' · düzeltildi':''}</small>${coPick(t,e,i)}</span><button class="ib" data-a="exedit" data-v="${i}" aria-label="Düzelt">✎</button><button class="ib" data-a="exdel" data-v="${i}" aria-label="Sil">×</button></div>`).join('')}<div class="exl"><span class="sp"><b>Toplam</b></span><b>${tl(sm)}</b></div></div>`:'<p class="hint">Bu ziyarete henüz masraf girilmedi.</p>'}${binSec(t,1)}
  <h3 style="font-size:20px;margin-top:18px">Yeni masraf</h3>
  <div class="g2"><label class="fld"><span>Tür</span><select id="ext">${Object.entries(ET).map(([k,n])=>`<option value="${k}"${EXF.t===k?' selected':''}>${n}</option>`).join('')}</select></label><label class="fld"><span>Tutar (₺, KDV dahil)</span><input id="exa" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(EXF.a)}"></label></div>
  <div class="fld"><span>Belge</span><div class="seg"><button data-a="exdoc" data-v="1" class="${EXD?'on':''}">Fişli / faturalı</button><button data-a="exdoc" data-v="0" class="${!EXD?'on':''}">Belgesiz</button></div></div>
@@ -1294,7 +1317,7 @@ document.addEventListener('input',e=>{if(e.target.id==='prq'){S.prq=e.target.val
 
 document.addEventListener('change',e=>{
  const el=e.target;
- if(el.id==='camf'){const f=el.files&&el.files[0];if(!f)return;const img=new Image();img.onload=()=>{const s=Math.min(1,900/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);EXI=c.toDataURL('image/jpeg',.6);URL.revokeObjectURL(img.src);EXD=1;EXO=1;EXE=null;EXF={t:EXF.t||'yakit',a:'',n:'',d:TODAY};render()};img.onerror=()=>toast('Fotoğraf okunamadı');img.src=URL.createObjectURL(f);return}
+ if(el.id==='camf'){const f=el.files&&el.files[0];if(!f)return;const img=new Image();img.onload=()=>{const s=Math.min(1,900/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);EXI=c.toDataURL('image/jpeg',.6);URL.revokeObjectURL(img.src);EXD=1;EXO=1;EXE=null;EXPATH=null;EXF={t:EXF.t||'yakit',a:'',n:'',d:TODAY};render()};img.onerror=()=>toast('Fotoğraf okunamadı');img.src=URL.createObjectURL(f);return}
  if(el.dataset.a==='rep'){S.rep=el.value;render();return}
  if(el.dataset.s){S.set[el.dataset.s]=Number(el.value)||0;save();toast('Kaydedildi');return}
  if(el.dataset.toll){S.toll[el.dataset.toll]=Math.max(0,Number(el.value)||0);S.tollU[el.dataset.toll]={d:TODAY,by:S.user};save();render();toast('Kaydedildi');return}
@@ -1319,7 +1342,7 @@ document.addEventListener('click',async e=>{
  if(a==='ovx'){if(e.target===b)close();return}
  e.preventDefault();
  const T=id=>S.trips.find(t=>t.id===id);
- if(me()&&me().acc&&['new','edit','del','close','cancel','uncancel','savep','trip','pnote','pnsave','pndel','fxnew','fxedit','fxplan','fxsave','fxdel','fcsave','todo','plantodo','evnew','tladd','tldel','tollapply','vadd','vdel','exedit','ropt','kask','kdel','kmic','konay'].includes(a)){toast('Muhasebe hesabı seyahatleri yalnızca görüntüleyebilir');return}
+ if(me()&&me().acc&&['new','edit','del','close','cancel','uncancel','savep','trip','pnote','pnsave','pndel','fxnew','fxedit','fxplan','fxsave','fxdel','fcsave','todo','plantodo','evnew','tladd','tldel','tollapply','vadd','vdel','exedit','exundo','orphadd','ropt','kask','kdel','kmic','konay'].includes(a)){toast('Muhasebe hesabı seyahatleri yalnızca görüntüleyebilir');return}
  switch(a){
   case'dologin':{const em=document.getElementById('lge').value.trim(),pw=document.getElementById('lgp').value;if(!em||!pw){toast('E-posta ve şifreyi girin');break}
    b.disabled=true;const r=await sb.auth.signInWithPassword({email:em,password:pw});b.disabled=false;
@@ -1487,25 +1510,30 @@ document.addEventListener('click',async e=>{
    S.xf=S.xf.filter(x=>x.id!==v);delete S.fc[v];rebuildFac();save();FX=null;close();render();toast('Fabrika silindi');break}
   case'fcsave':{S.fc[v]={p:document.getElementById('fcp').value.trim(),t:document.getElementById('fct').value.trim(),n:String(D&&D.note||'').trim(),d:TODAY,by:S.user};save();openFac(v);toast('Kaydedildi');break}
   case'exp':openExp(b.dataset.id);break;
-  case'trip':close();S.tab='trip';S.tid=v;EX=v;EXO=0;EXI=null;EXD=1;EXE=null;EXF={t:'yakit',a:'',n:'',d:TODAY};render();scrollTo(0,0);break;
+  case'trip':close();S.tab='trip';S.tid=v;EX=v;EXO=0;EXI=null;EXD=1;EXE=null;EXPATH=null;EXF={t:'yakit',a:'',n:'',d:TODAY};render();scrollTo(0,0);break;
   case'ext':grab();EXF.t=v;render();break;
-  case'ofisfis':{close();const t=ofisTrip();S.tab='trip';S.tid=t.id;EX=t.id;EXO=0;EXI=null;EXD=1;EXE=null;EXF={t:'yemek',a:'',n:'',d:TODAY};render();scrollTo(0,0);break}
-  case'fisgo':{close();if(fisHedef()==='ofis'){const t=ofisTrip();S.tab='trip';S.tid=t.id;EX=t.id;EXO=0;EXI=null;EXD=1;EXE=null;EXF={t:'yemek',a:'',n:'',d:TODAY}}else S.tab='fis';render();scrollTo(0,0);break}
-  case'nodoc':EXD=0;EXO=1;EXI=null;EXE=null;EXF={t:'diger',a:'',n:'',d:TODAY};render();break;
-  case'excancel':EXO=0;EXI=null;EXE=null;EXD=1;render();break;
+  case'ofisfis':{close();const t=ofisTrip();S.tab='trip';S.tid=t.id;EX=t.id;EXO=0;EXI=null;EXD=1;EXE=null;EXPATH=null;EXF={t:'yemek',a:'',n:'',d:TODAY};render();scrollTo(0,0);break}
+  case'fisgo':{close();if(fisHedef()==='ofis'){const t=ofisTrip();S.tab='trip';S.tid=t.id;EX=t.id;EXO=0;EXI=null;EXD=1;EXE=null;EXPATH=null;EXF={t:'yemek',a:'',n:'',d:TODAY}}else S.tab='fis';render();scrollTo(0,0);break}
+  case'nodoc':EXD=0;EXO=1;EXI=null;EXE=null;EXPATH=null;EXF={t:'diger',a:'',n:'',d:TODAY};render();break;
+  case'excancel':EXO=0;EXI=null;EXE=null;EXPATH=null;EXD=1;render();break;
   case'exsave':{grab();const amt=Number(EXF.a);if(!(amt>0)){toast('Tutarı girin');break}
    if(!EXD&&!EXF.n.trim()){toast('Fişsiz giderde açıklama zorunlu');break}
    const t=TF(EX);
    if(EXE!==null){const o=(t.exp||[])[EXE];if(!o){EXE=null;toast('Fiş bulunamadı');break}
     o.t=EXF.t;o.amt=amt;o.doc=EXD;o.note=EXF.n.trim();o.d=EXF.d||o.d;o.co=EXF.co||o.co||t.co;
-    if(EXI){o.img=EXI;o.path=null}else if(!EXD){o.img=null;o.path=null}
+    if(EXI){o.img=EXI;o.path=null}else if(EXPATH){o.img=null;o.path=EXPATH}else if(!EXD){o.img=null;o.path=null}
     o.ed=1;o.edby=S.user;EXE=null;EXO=0;EXI=null;EXD=1;save();render();toast('Fiş düzeltildi');break}
-   (t.exp||(t.exp=[])).push({t:EXF.t,amt,doc:EXD,note:EXF.n.trim(),by:S.user,d:EXF.d||TODAY,co:EXF.co||t.co,img:EXD?EXI:null});
+   (t.exp||(t.exp=[])).push({t:EXF.t,amt,doc:EXD,note:EXF.n.trim(),by:S.user,d:EXF.d||TODAY,co:EXF.co||t.co,img:EXD&&!EXPATH?EXI:null,path:EXD?EXPATH:null});EXPATH=null;
    const wd=EXD;EXO=0;EXI=null;EXD=1;save();render();toast(wd?'Fiş kaydedildi':'Gider kaydedildi');break}
-  case'exdel2':{const t=TF(S.tid);t.exp.splice(+v,1);EXE=null;EXO=0;save();render();break}
+  case'exdel2':{const t=TF(S.tid);if(!exBin(t,+v))break;EXE=null;EXO=0;save();render();toast('Fiş silindi · aşağıdan geri alabilirsiniz');break}
+  case'exundo':{const t=TF(b.dataset.id)||TF(S.tid);const o=t&&(t.exbin||[])[+v];if(!o){toast('Kayıt bulunamadı');break}
+   const{del,delby,...e}=o;(t.exp||(t.exp=[])).push(e);t.exbin.splice(+v,1);save();render();if(MODE==='exp')drawExp();toast('Fiş geri alındı');break}
+  case'orph':{if(ORPH.tid===v&&!ORPH.loading){ORPH={tid:null,loading:0,err:'',files:[]};render();break}findOrph(v);break}
+  case'orphadd':{const t=TF(b.dataset.id)||TF(S.tid);if(!t)break;EX=t.id;EXPATH=v;EXI=null;EXD=1;EXE=null;EXO=1;EXF={t:'yemek',a:'',n:'',d:TODAY,co:t.co};
+   if(MODE==='exp'){drawExp();break}render();setTimeout(()=>{const el=document.getElementById('exa');if(el){el.focus();el.scrollIntoView({block:'center'})}},60);break}
   case'exedit':{if(!exLoad(+v)){toast('Fiş bulunamadı');break}if(MODE==='exp'){drawExp();break}EXO=1;render();setTimeout(()=>{const el=document.getElementById('exa');if(el){el.focus();el.scrollIntoView({block:'center'})}},60);break}
   case'exdoc':grab();EXD=+v;drawExp();break;
-  case'exdel':{const t=TF(EX);t.exp.splice(+v,1);EXE=null;save();drawExp();render();break}
+  case'exdel':{const t=TF(EX);if(!exBin(t,+v))break;EXE=null;save();drawExp();render();toast('Fiş silindi · aşağıdan geri alabilirsiniz');break}
   case'exadd':{grab();const amt=Number(EXF.a);
    if(!(amt>0)){toast('Tutarı girin');break}
    if(!EXD&&!EXF.n.trim()){toast('Belgesiz giderde açıklama zorunlu');break}
@@ -1513,9 +1541,9 @@ document.addEventListener('click',async e=>{
    const t=TF(EX);
    if(EXE!==null){const o=(t.exp||[])[EXE];if(!o){EXE=null;toast('Fiş bulunamadı');break}
     o.t=EXF.t;o.amt=amt;o.doc=EXD;o.note=EXF.n.trim();o.d=EXF.d||o.d;o.co=EXF.co||o.co||t.co;
-    if(EXI){o.img=EXI;o.path=null}else if(!EXD){o.img=null;o.path=null}
+    if(EXI){o.img=EXI;o.path=null}else if(EXPATH){o.img=null;o.path=EXPATH}else if(!EXD){o.img=null;o.path=null}
     o.ed=1;o.edby=S.user;EXE=null;EXI=null;EXD=1;EXF={t:EXF.t,a:'',n:''};save();drawExp();render();toast('Fiş düzeltildi');break}
-   (t.exp||(t.exp=[])).push({t:EXF.t,amt,doc:EXD,note:EXF.n.trim(),by:S.user,d:TODAY,co:EXF.co||t.co,img:EXD?EXI:null});
+   (t.exp||(t.exp=[])).push({t:EXF.t,amt,doc:EXD,note:EXF.n.trim(),by:S.user,d:TODAY,co:EXF.co||t.co,img:EXD&&!EXPATH?EXI:null,path:EXD?EXPATH:null});EXPATH=null;
    save();EXI=null;EXF={t:EXF.t,a:'',n:''};drawExp();render();break}
   case'copyx':{
    const R=repData();const rows=[['Tarih','Kişi','Firma','Navasera payı','Smaltochimica payı','Bölge','Fabrikalar','Tür','Belge','Tutar TL','Açıklama']].concat(R.X.map(({t,e})=>{const n=e.amt*(expShare(t,e).N||0),s=e.amt-n;return[e.d,U[e.by]?.n||'',COMP[expCo(t,e)],String(Math.round(n*100)/100).replace('.',','),String(Math.round(s*100)/100).replace('.',','),t.ofis?'Eskişehir (seyahat dışı)':REG[t.reg].n,t.ofis?'':t.stops.map(x=>F[x.f].n).join(', '),ET[e.t],e.doc?'Fişli':'Belgesiz',String(e.amt).replace('.',','),e.note]}));
