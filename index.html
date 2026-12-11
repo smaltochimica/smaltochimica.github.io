@@ -135,6 +135,11 @@ header.top{display:flex;align-items:center;gap:10px;padding:14px 0 10px;position
 .trc p{margin:4px 0 0;font-size:14px}
 .sumr{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 .hrow.hz{grid-template-columns:minmax(0,1fr) 110px 40px!important}
+.hn1{display:grid;grid-template-columns:62px minmax(0,1fr) 92px;gap:8px;align-items:center;margin-top:8px}
+.hn1 .hd{font-size:13px;color:var(--muted);white-space:nowrap}
+.hn1 .hv{font-size:15px;overflow:hidden;text-overflow:ellipsis}
+.hn1 .r{text-align:right}
+@media(max-width:600px){.hn1{grid-template-columns:56px minmax(0,1fr) 84px;gap:6px}}
 .hrow.hz input:first-child{grid-column:auto!important}
 .cam{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:72px;margin-top:14px;border-radius:16px;background:var(--red);color:#fff;font:700 20px "Barlow Condensed";cursor:pointer}
 .cam svg{width:30px;height:30px}
@@ -465,9 +470,17 @@ const SHO=()=>[{id:'o1',n:'Örnek Otel Çan',city:'Çan',z:'cn',addr:'',map:'',p
 const HT=id=>S.hotels.find(x=>x.id===id);
 const lastP=o=>o&&o.pr&&o.pr.length?o.pr[o.pr.length-1].p:0;
 const nightP=t=>Number(t.htp)||lastP(HT(t.ht))||HZ(t.hz)?.p||S.set.hotel;
+const addD=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const nightDates=t=>{const n=Number(t.nights)||0,o=[];for(let i=0;i<n;i++)o.push(addD(t.start,i));return o};
+const stayOf=(t,d)=>(t.hl&&t.hl[d])||null;
+const stayHt=(t,d)=>{const s=stayOf(t,d);return s?s.ht:(t.ht||'')};
+const stayP=(t,d)=>{const s=stayOf(t,d);if(!s)return nightP(t);if(Number(s.p)>0)return Number(s.p);const o=HT(s.ht);return lastP(o)||(o&&HZ(o.z)?.p)||HZ(t.hz)?.p||S.set.hotel};
+const hotelCost=t=>{const pp=Math.max(1,t.ppl.length);return nightDates(t).reduce((a,d)=>a+stayP(t,d),0)*pp};
+const stayList=t=>{const seen=[],out=[];nightDates(t).forEach(d=>{const i=stayHt(t,d);if(i&&!seen.includes(i)){seen.push(i);out.push(HT(i))}});return out.filter(Boolean)};
+function recPrice(hid,d,p){const o=HT(hid);if(!o||!(p>0))return;o.pr=o.pr||[];const i=o.pr.findIndex(x=>x.d===d);if(i>=0)o.pr[i].p=p;else{o.pr.push({d,p,by:S.user});o.pr.sort((a,b)=>a.d<b.d?-1:1)}}
 const nightSrc=t=>{const o=HT(t.ht);return Number(t.htp)?'ödenen fiyat':lastP(o)?o.n+' son fiyatı':HZ(t.hz)?HZ(t.hz).n+' bölge fiyatı':'diğer bölgeler fiyatı'};
 const mealAvg=()=>{let s=0,n=0;S.trips.filter(t=>t.st==='done').forEach(t=>{const y=(t.exp||[]).filter(e=>e.t==='yemek').reduce((a,e)=>a+e.amt,0);if(y){s+=y;n+=(diff(t.start,t.end)+1)*t.ppl.length}});return n?{v:s/n,src:'geçmiş fişlerin ortalaması'}:{v:S.set.meal,src:'ayardaki değer'}};
-const budget=t=>{const c=calc(t),days=diff(t.start,t.end)+1,pp=Math.max(1,t.ppl.length),m=mealAvg(),meal=days*pp*m.v,hotel=(Number(t.nights)||0)*pp*nightP(t),toll=tollOf(t.reg);return{...c,hotel,days,pp,np:nightP(t),nsrc:nightSrc(t),mv:m.v,meal,msrc:m.src,toll,tot:c.fuel+hotel+meal+toll}};
+const budget=t=>{const c=calc(t),days=diff(t.start,t.end)+1,pp=Math.max(1,t.ppl.length),m=mealAvg(),meal=days*pp*m.v,hotel=hotelCost(t),toll=tollOf(t.reg);return{...c,hotel,days,pp,np:nightP(t),nsrc:nightSrc(t),mv:m.v,meal,msrc:m.src,toll,tot:c.fuel+hotel+meal+toll}};
 const mapUrl=o=>{if(o.map&&/^https:\/\//.test(o.map))return o.map;const q=[o.n,o.addr,o.city].filter(Boolean).join(' ');return q?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q):''};
 const mapLink=o=>{const u=mapUrl(o);return u?`<a class="mapa" href="${esc(u)}" target="_blank" rel="noopener">Haritada aç ›</a>`:''};
 const hzDef=r=>S.hz.find(x=>x.id===r)?r:'';
@@ -555,7 +568,7 @@ function bestOrder(stops){const n=stops.length;if(n<3||n>8)return null;const idx
  const perm=(a,l)=>{if(l===a.length){const k=loopKm(a.map(i=>F[stops[i].f]));if(k<bk-0.01){bk=k;best=a.slice()}return}for(let i=l;i<a.length;i++){[a[l],a[i]]=[a[i],a[l]];perm(a,l+1);[a[l],a[i]]=[a[i],a[l]]}};
  perm(idx,0);return{order:best,km:Math.round(bk)}}
 function routeTip(t){const act=t.stops.filter(s=>s.ok!==0);if(act.length<3||act.length>8||act.length!==t.stops.length)return null;const b=bestOrder(t.stops);if(!b)return null;const cur=Math.round(loopKm(t.stops.map(s=>F[s.f])));return cur-b.km>=5?{save:cur-b.km,order:b.order}:null}
-const calc=t=>{const r0=route(t),o1=Number(t.odo1),o2=Number(t.odo2),real=o1>0&&o2>o1,km=real?o2-o1:r0.km,r={km,h:real?Math.round(km/S.set.spd*10)/10:r0.h,real},v=VH(t.veh);return{...r,fuel:r.km*vTl(v)/100,hotel:(Number(t.nights)||0)*t.ppl.length*nightP(t)}};
+const calc=t=>{const r0=route(t),o1=Number(t.odo1),o2=Number(t.odo2),real=o1>0&&o2>o1,km=real?o2-o1:r0.km,r={km,h:real?Math.round(km/S.set.spd*10)/10:r0.h,real},v=VH(t.veh);return{...r,fuel:r.km*vTl(v)/100,hotel:hotelCost(t)}};
 const ALLT=()=>[...S.trips,...(S.ofis||[])];
 const TF=id=>S.trips.find(x=>x.id===id)||(S.ofis||[]).find(x=>x.id===id);
 const ofisAy=k=>{const [y,m]=k.split('-').map(Number);return{s:k+'-01',e:k+'-'+pad(new Date(y,m,0).getDate())}};
@@ -682,7 +695,7 @@ const icsD=s=>s.replace(/-/g,'');
 const nextDay=s=>{const d=pd(s);d.setDate(d.getDate()+1);return ymd(d)};
 function olkEvents(uid,scope,withEv){
  const T=S.trips.filter(t=>t.st!=='iptal'&&(scope==='all'||t.ppl.includes(uid)));
- const E=T.map(t=>{const b=budget(t);return{uid:t.id,s:t.start,e:t.end,sum:`${REG[t.reg].n}: ${t.stops.map(x=>F[x.f].n).join(' → ')} (${t.ppl.map(p=>U[p].n.split(' ')[0]).join(', ')})`,loc:t.stops.map(x=>F[x.f].n+', '+F[x.f].c).join(' / '),desc:`Firma: ${coLbl(t)}\nAraç: ${vName(VH(t.veh))}\nKişiler: ${t.ppl.map(p=>U[p].n).join(', ')}\nTahmini yol: ${nf.format(b.km)} km, ${nf1.format(b.h)} sa\nTahmini bütçe: ${tl(b.tot)}${HT(t.ht)?'\nOtel: '+HT(t.ht).n:''}`,st:status(t)}});
+ const E=T.map(t=>{const b=budget(t);return{uid:t.id,s:t.start,e:t.end,sum:`${REG[t.reg].n}: ${t.stops.map(x=>F[x.f].n).join(' → ')} (${t.ppl.map(p=>U[p].n.split(' ')[0]).join(', ')})`,loc:t.stops.map(x=>F[x.f].n+', '+F[x.f].c).join(' / '),desc:`Firma: ${coLbl(t)}\nAraç: ${vName(VH(t.veh))}\nKişiler: ${t.ppl.map(p=>U[p].n).join(', ')}\nTahmini yol: ${nf.format(b.km)} km, ${nf1.format(b.h)} sa\nTahmini bütçe: ${tl(b.tot)}${stayList(t).length?'\nOtel: '+stayList(t).map(o=>o.n).join(' / '):''}`,st:status(t)}});
  if(withEv)allEv().forEach(x=>E.push({uid:'ev-'+evKey(x).replace(/[^A-Za-z0-9-]/g,''),s:x.s,e:x.e,sum:(x.k==='f'?'Fuar: ':'')+x.n+(x.c?' ('+x.c+')':''),loc:x.c||'',desc:x.note||'',free:1}));
  S.cancelFeed=S.trips.filter(t=>t.st==='iptal'&&(scope==='all'||t.ppl.includes(uid))).length;
  return E.sort((a,b)=>a.s<b.s?-1:1);
@@ -734,6 +747,7 @@ function openOlk(){
  </div></div>`;
 }
 let HX=null;
+let HLD=null;
 function openHotel(tid,hid){
  const t=tid?S.trips.find(x=>x.id===tid):null;HX={tid,hid:hid==='__new'?'':(hid||t?.ht||'')};MODE='hotel';D={};
  const o=HT(HX.hid)||{n:'',city:'',z:t?.hz||'',addr:'',map:'',ph:'',pr:[]};
@@ -985,7 +999,7 @@ function tripPage(){
    <div class="acts" style="margin-top:12px"><button class="btn" data-a="exsave">Kaydet</button><button class="btn ghost" data-a="excancel">Vazgeç</button></div></div>`
   :`<label class="cam">${IC.cam}<span>Fiş fotoğrafı çek</span><input type="file" id="camf" accept="image/*" capture="environment"></label>
    <button class="btn ghost" data-a="nodoc" style="width:100%;margin-top:8px">Fişsiz gider ekle</button>`}</div>`:''}
- ${!t.ofis&&(t.nights>0||t.ht)?(()=>{const o=HT(t.ht);return`<section class="rp"><h3>Konaklama</h3>${o?`<div class="card hcard"><b>${esc(o.n)}</b>${o.city?' · '+esc(o.city):''}${HZ(o.z)?` <span class="hint">(${esc(HZ(o.z).n)})</span>`:''}${o.addr?`<br><small class="hint">${esc(o.addr)}</small>`:''}${o.ph?`<br><small class="hint">Tel: ${esc(o.ph)}</small>`:''}<p style="margin:8px 0 0">Gecelik ${tl(nightP(t))} <span class="hint">${Number(t.htp)?'(ödenen)':'(son bilinen)'}</span> · ${t.nights} gece × ${pp} kişi = <b>${tl(nightP(t)*t.nights*pp)}</b></p><div class="acts">${mapLink(o)}${can?`<button class="btn sm ghost" data-a="hotel" data-v="${t.id}">Değiştir / fiyat gir</button>`:''}</div></div>`:`<p class="hint">Kalınan otel girilmedi. Bütçe ${esc(nightSrc(t))} (${tl(nightP(t))}/gece) ile hesaplanıyor.</p>${can?`<button class="btn ghost" data-a="hotel" data-v="${t.id}" style="width:100%">Kaldığımız oteli gir</button>`:''}`}</section>`})():''}
+ ${t.nights>0||t.ht||t.hl?(()=>{const ND=nightDates(t);const HS=stayList(t);return`<section class="rp"><h3>Konaklama</h3>${ND.length?`<p class="hint">Her gece ayrı otel seçebilirsiniz. Boş bıraktığınız geceler ${esc(nightSrc(t))} ile hesaplanır.</p>${ND.map(d=>{const o=HT(stayHt(t,d)),s=stayOf(t,d);return`<div class="hn1"><span class="hd">${pd(d).getDate()} ${MS[pd(d).getMonth()]}</span>${can?`<select data-hld="${d}" data-hlt="${t.id}" aria-label="${pd(d).getDate()} ${MS[pd(d).getMonth()]} gecesi oteli"><option value="">Belli değil · bölge fiyatı</option>${S.hotels.map(x=>`<option value="${x.id}"${stayHt(t,d)===x.id?' selected':''}>${esc(x.n)}${x.city?' · '+esc(x.city):''}</option>`).join('')}<option value="__new">+ Yeni otel…</option></select><input type="number" min="0" step="50" data-hlp="${d}" data-hlt="${t.id}" value="${s&&Number(s.p)>0?s.p:''}" placeholder="${Math.round(stayP(t,d))}" aria-label="Gecelik fiyat">`:`<span class="hv">${o?esc(o.n):'—'}</span><span class="r">${tl(stayP(t,d))}</span>`}</div>`}).join('')}`:'<p class="hint">Bu seyahatte konaklama yok.</p>'}${HS.length?`<div class="card hcard" style="margin-top:10px">${HS.map(o=>`<div style="margin:4px 0"><b>${esc(o.n)}</b>${o.city?' · '+esc(o.city):''}${o.addr?`<br><small class="hint">${esc(o.addr)}</small>`:''}${o.ph?`<br><small class="hint">Tel: ${esc(o.ph)}</small>`:''} ${mapLink(o)}</div>`).join('')}</div>`:''}${ND.length?`<p style="margin:10px 0 0">${ND.length} gece × ${pp} kişi = <b>${tl(hotelCost(t))}</b></p>`:''}${can?`<div class="acts" style="margin-top:8px"><button class="btn sm ghost" data-a="hnew">+ Otel rehberine yeni otel</button></div>`:''}</section>`})():''}
  <section class="rp"><h3>Girilen fişler (${L.length})</h3>${L.length?`<div class="card" style="padding:4px 12px">${L.map((e,i)=>`<div class="exl">${e.img||e.path?fimg(e):`<span class="nodoc">${e.doc?'Fiş':'Belge<br>siz'}</span>`}<span class="sp"><b>${ET[e.t]}</b> · ${tl(e.amt)}<br><small>${pd(e.d).getDate()} ${MS[pd(e.d).getMonth()]} · ${esc(U[e.by]?.n||'')}${e.note?' · '+esc(e.note):''}</small>${can?coPick(t,e,i):(MULTICO?'<br><small>'+COMP[expCo(t,e)]+'</small>':'')}</span>${can?`<button class="ib" data-a="exdel2" data-v="${i}" aria-label="Sil">×</button>`:''}</div>`).join('')}</div>`:'<p class="hint">Henüz fiş yok.</p>'}</section>
  ${t.ofis?`<p class="hint" style="margin-top:12px">Bu ay toplam: <b>${tl(tot)}</b>${MULTICO?' · '+Object.entries(COMP).filter(([k])=>k!=='O').map(([k,n])=>n+' '+tl(L.filter(e=>expCo(t,e)===k).reduce((a,e)=>a+e.amt,0))).join(' · '):''}</p>`:`<section class="rp"><h3>Seyahat maliyeti</h3>
  <div class="tiles"><div class="tile"><b>${nf.format(c.km)}</b><span>km ${c.real?'(gösterge)':'(tahmini)'}</span></div><div class="tile"><b>${days}</b><span>gün · ${t.nights} gece</span></div><div class="tile"><b>${tl(tot)}</b><span>fişlerle toplam</span></div><div class="tile"><b>${tl(tot/pp)}</b><span>kişi başı</span></div></div>
@@ -1283,6 +1297,14 @@ document.addEventListener('change',e=>{
  if(el.dataset.toll){S.toll[el.dataset.toll]=Math.max(0,Number(el.value)||0);S.tollU[el.dataset.toll]={d:TODAY,by:S.user};save();render();toast('Kaydedildi');return}
  if(el.dataset.tl){const o=S.tolls.find(x=>x.id===el.dataset.tl);if(o){if(el.dataset.tf==='p')o.p=Math.max(0,Number(el.value)||0);else o.n=el.value.trim();o.d=TODAY;o.by=S.user;save();render();toast('Kaydedildi')}return}
  if(el.dataset.hzid){const o=HZ(el.dataset.hzid);if(o){o[el.dataset.hf]=el.dataset.hf==='p'?Number(el.value)||0:el.value;save();toast('Kaydedildi')}return}
+ if(el.dataset.hld!==undefined){const tt=S.trips.find(x=>x.id===el.dataset.hlt);if(!tt)return;const d=el.dataset.hld;
+  if(el.value==='__new'){HLD={tid:tt.id,d};openHotel(tt.id,'__new');return}
+  tt.hl=tt.hl||{};const c0=tt.hl[d];
+  if(!el.value)delete tt.hl[d];else{tt.hl[d]={ht:el.value,p:c0?Number(c0.p)||0:0};recPrice(el.value,d,Number(tt.hl[d].p))}
+  save();render();toast('Kaydedildi');return}
+ if(el.dataset.hlp!==undefined){const tt=S.trips.find(x=>x.id===el.dataset.hlt);if(!tt)return;const d=el.dataset.hlp,pv=Number(el.value)||0,c0=(tt.hl&&tt.hl[d])||null;
+  if(!c0&&!pv)return;tt.hl=tt.hl||{};tt.hl[d]={ht:c0?c0.ht:(tt.ht||''),p:pv};recPrice(tt.hl[d].ht,d,pv);
+  save();render();toast('Kaydedildi');return}
  if(el.dataset.exco!==undefined){const tt=TF(el.dataset.exct);const ex=tt&&(tt.exp||[])[+el.dataset.exco];if(ex){ex.co=el.value;save();render();if(MODE==='exp')drawExp();toast('Fişin firması güncellendi')}return}
  if(el.dataset.vid){const o=S.veh.find(x=>x.id===el.dataset.vid);if(o){const f=el.dataset.vf;if(f==='c'){const n=Number(el.value)||0;if(n>0)o.c=n;else delete o.c}else if(f==='t')o.t=el.value;else o[f]=el.value.trim();save();render();toast('Kaydedildi')}return}
  if(el.dataset.fp){const k=el.dataset.fp,p=Number(el.value)||0;S.fpm=S.fpm||{};if(p>0)S.fpm[k]={p,d:TODAY,src:'Elle: '+(U[S.user]?.n||''),by:S.user};else delete S.fpm[k];save();render();toast('Kaydedildi');return}
@@ -1344,7 +1366,7 @@ document.addEventListener('click',async e=>{
   case'delp':askDel(D.id);break;
   case'askdel':askDel(b.dataset.id);break;
   case'askcan':askCancel(b.dataset.id);break;
-  case'hotel':openHotel(v);break;
+  case'hotel':HLD=null;openHotel(v);break;
   case'olk':openOlk();break;
   case'olks':OLK.scope=v;openOlk();break;
   case'olkab':olkAbone(!!OLK.url);break;
@@ -1357,17 +1379,19 @@ document.addEventListener('click',async e=>{
   case'vdel':{if(S.veh.length<2){toast('En az bir araç kalmalı');break}const o=S.veh.find(x=>x.id===v);if(!o)break;const n=vUsed(v);if(n){toast(`${o.n||'Bu araç'} ${n} seyahatte kullanılmış, silinemez`);break}S.veh=S.veh.filter(x=>x.id!==v);save();render();toast('Araç silindi');break}
   case'tladd':S.tolls.push({id:'tl'+Date.now().toString(36),n:'',p:0,d:TODAY,by:S.user});save();render();break;
   case'tldel':S.tolls=S.tolls.filter(x=>x.id!==v);save();render();toast('Silindi');break;
-  case'hedit':openHotel(null,v);break;
-  case'hnew':openHotel(null,'__new');break;
+  case'hedit':HLD=null;openHotel(null,v);break;
+  case'hnew':HLD=null;openHotel(null,'__new');break;
   case'geo':{const m=document.getElementById('hm');try{navigator.geolocation.getCurrentPosition(p=>{m.value='https://www.google.com/maps?q='+p.coords.latitude.toFixed(6)+','+p.coords.longitude.toFixed(6);toast('Konum eklendi')},()=>toast('Konum alınamadı. Konum iznini açın ya da harita bağlantısını yapıştırın.'),{timeout:8000})}catch(err){toast('Konum alınamadı')}break}
   case'htsave':{const g=id=>document.getElementById(id).value.trim();const n=g('hn');if(!n){toast('Otel adını yazın');break}
    const mp=g('hm');if(mp&&!/^https:\/\//.test(mp)){toast('Harita bağlantısı https:// ile başlamalı');break}
    let o=HT(HX.hid);if(!o){o={id:'o'+Date.now(),pr:[]};S.hotels.push(o)}
    Object.assign(o,{n,city:g('hc'),z:g('hz'),addr:g('ha'),map:mp,ph:g('hp')});
    const pr=Number(g('hpr'));if(pr>0){const l=o.pr[o.pr.length-1];if(l&&l.d===TODAY)l.p=pr;else o.pr.push({d:TODAY,p:pr,by:S.user})}
-   if(HX.tid){const t=S.trips.find(x=>x.id===HX.tid);t.ht=o.id;if(pr>0)t.htp=pr}
+   if(HX.tid){const t=S.trips.find(x=>x.id===HX.tid);
+    if(HLD&&HLD.tid===HX.tid){t.hl=t.hl||{};t.hl[HLD.d]={ht:o.id,p:pr>0?pr:0};HLD=null}
+    else{t.ht=o.id;if(pr>0)t.htp=pr}}
    save();close();render();toast('Otel kaydedildi');break}
-  case'htdel':S.hotels=S.hotels.filter(x=>x.id!==v);S.trips.forEach(t=>{if(t.ht===v)t.ht=''});save();close();render();toast('Otel rehberden silindi');break;
+  case'htdel':S.hotels=S.hotels.filter(x=>x.id!==v);S.trips.forEach(t=>{if(t.ht===v)t.ht='';if(t.hl)for(const d in t.hl)if(t.hl[d].ht===v)delete t.hl[d]});save();close();render();toast('Otel rehberden silindi');break;
   case'hzapply':{const z=HZ(v),L=S.hotels.filter(o=>o.z===v&&lastP(o));if(z&&L.length){z.p=Math.round(L.reduce((a,o)=>a+lastP(o),0)/L.length/50)*50;save();render();toast(z.n+' bölge fiyatı '+tl(z.p)+' oldu')}break}
   case'todo':close();openTodo(v);break;
   case'todosave':{const x=S.todo.find(y=>y.id===v),d=document.getElementById('tdd').value;if(!d){toast('Tarih seçin');break}
