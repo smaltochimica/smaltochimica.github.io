@@ -263,6 +263,10 @@ nav.tabs svg{width:22px;height:22px}
 .cost span{font-size:13px;opacity:.75}
 .cost .tot b{color:#ff8f8f}
 section.rp{margin-top:22px}
+.ponly{display:none}
+.tk{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-top:10px}
+.tk h4{margin:0 0 4px;font-size:16px}.tk .ps{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+@media print{header.top,nav.tabs,.fab,.fabq,.noprint,.toast,#layer{display:none!important}.ponly{display:block;margin-bottom:10px}body{background:#fff!important}main{padding-bottom:0!important}section.rp,.tk{break-inside:avoid}}
 section.rp h3{font-size:22px;margin-bottom:8px}
 table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:14px}
 th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
@@ -715,6 +719,7 @@ function notifs(){
  ACT().forEach(t=>{const s=status(t);if(s!=='due'&&s!=='late')return;
   if(t.ppl.includes(S.user))L.push({c:s==='late'?'var(--ink)':'#e08a00',tx:`Ziyaretini kapat: <b>${esc(F[t.stops[0].f].n)}</b> (${fmtR(t)})`,a:'close',id:t.id});
   else if(u.m&&s==='late')L.push({c:'var(--ink)',tx:`<b>${esc(t.ppl.map(p=>U[p].n.split(' ')[0]).join(', '))}</b> ${esc(F[t.stops[0].f].n)} ziyaretini ${diff(t.end,TODAY)} gündür kapatmadı`,a:'close',id:t.id})});
+ if(u.m&&+TODAY.slice(8)<=7){const d=pd(TODAY);d.setDate(0);const k=ymd(d).slice(0,7);L.push({c:'#1d7a4f',tx:`Geçen ayın teknik özeti hazır: <b>${MON[d.getMonth()]} ${d.getFullYear()}</b>`,a:'tekoz',id:k})}
  if(u.m){S.todo.filter(x=>!x.done&&diff(TODAY,x.d)<=14).forEach(x=>L.push({c:'#7a4a9e',tx:`Takip zamanı: <b>${esc(F[x.f].n)}</b> · ${pd(x.d).getDate()} ${MS[pd(x.d).getMonth()]}`,a:'todo',id:x.id}));
   const R=facStats();FAC.filter(f=>R[f.id].old).forEach(f=>L.push({c:'var(--red)',tx:`<b>${esc(F[f.id].n)}</b>: ${R[f.id].ago===null?'hiç ziyaret kaydı yok':R[f.id].ago+' gündür gidilmedi'}`,a:'fac',id:f.id}))}
  return L;
@@ -843,7 +848,7 @@ function openEv(id){
 function openNotif(){
  const L=notifs();MODE='ntf';D={};
  layer.innerHTML=`<div class="ov" data-a="ovx"><div class="sh" role="dialog" aria-modal="true" aria-label="Hatırlatmalar"><div class="row"><h2 class="sp">Hatırlatmalar</h2><button class="btn sm ghost" data-a="x">Kapat</button></div>
- <div class="card" style="padding:2px 14px;margin-top:10px">${L.map(n=>`<div class="nt"><i style="background:${n.c}"></i><span>${n.tx}</span><button class="btn sm ghost" data-a="${n.a}" data-v="${n.id}" data-id="${n.id}">${n.a==='close'?'Kapat':n.a==='fac'?'Aç':n.a==='todo'?'Aç':'Planla'}</button></div>`).join('')||'<p class="hint">Bekleyen hatırlatma yok.</p>'}</div>
+ <div class="card" style="padding:2px 14px;margin-top:10px">${L.map(n=>`<div class="nt"><i style="background:${n.c}"></i><span>${n.tx}</span><button class="btn sm ghost" data-a="${n.a}" data-v="${n.id}" data-id="${n.id}">${n.a==='close'?'Kapat':n.a==='fac'||n.a==='todo'||n.a==='tekoz'?'Aç':'Planla'}</button></div>`).join('')||'<p class="hint">Bekleyen hatırlatma yok.</p>'}</div>
  <p class="hint">Telefona anlık bildirim bir sonraki aşamada eklenecek; şimdilik hatırlatmalar burada ve zil simgesinde görünür.</p></div></div>`;
 }
 function allTrials(){const L=[];S.trips.filter(t=>t.st==='done').forEach(t=>t.stops.forEach(s=>{if(s.ok!==0)trs(s).forEach(x=>L.push({t,s,x}))}));return L.sort((a,b)=>a.s.d<b.s.d?1:-1)}
@@ -1068,10 +1073,47 @@ function expView(D){
  h+=`<div class="acts" style="margin-top:12px"><button class="btn" data-a="copyx" data-dl="1">Excel'e indir</button><button class="btn ghost" data-a="copyx">Kopyala</button></div><p class="hint">Excel'e indir: ayın masraf listesi. Fiş fotoğrafları her kaydın içinde.</p></section>`;
  return h;
 }
+// Teknik özet (18.12.2026): haftalık/aylık; yol-km-masraf yok, sadece teknik işler
+const fdt=x=>{const d=pd(x);return d.getDate()+' '+MS[d.getMonth()]};
+const pzt=x=>{const d=pd(x);d.setDate(d.getDate()-(d.getDay()+6)%7);return ymd(d)};
+function tekData(){
+ let a,b,label;
+ if(S.tp==='hf'){a=S.wk||(S.wk=pzt(TODAY));b=addD(a,6);const A=pd(a),B=pd(b);label=`${A.getDate()}${A.getMonth()===B.getMonth()?'':' '+MS[A.getMonth()]} – ${B.getDate()} ${MS[B.getMonth()]} ${B.getFullYear()} haftası`}
+ else{const[y,m]=S.rep.split('-').map(Number);a=S.rep+'-01';b=ymd(new Date(y,m,0));label=MON[m-1]+' '+y}
+ const inP=d=>d>=a&&d<=b,V=[],TR=[],FU=[],AC=[];
+ S.trips.filter(t=>t.st!=='iptal').forEach(t=>{
+  const sd=x=>x.d||t.start;
+  if(t.st!=='done'){if(t.stops.some(x=>inP(sd(x)))&&t.start<=TODAY)AC.push(t);return}
+  const st=t.stops.map((x,i)=>({x,i,d:sd(x)})).filter(o=>inP(o.d)&&o.x.ok!==0);if(!st.length)return;
+  const pc=pcOf(t),kis=Object.entries(pc).map(([p,o])=>({p,note:o.note||'',st:st.map(({x,i,d})=>{const m=(o.stops||[])[i]||{};return{f:x.f,d,ok:m.ok,tr:(m.tr||[]).filter(r=>r.p&&r.p.trim()),res:m.res||'',fu:m.fu||'',fun:m.fun||''}}).filter(q=>q.ok!==0)}));
+  t.ppl.filter(p=>!pc[p]).forEach(p=>kis.push({p,yok:1,note:'',st:[]}));
+  kis.forEach(k=>k.st.forEach(q=>{q.tr.forEach(r=>TR.push({...r,f:q.f,d:q.d,by:k.p}));if(q.fu)FU.push({f:q.f,d:q.fu,n:q.fun,by:k.p})}));
+  V.push({t,st,kis,d:st[0].d});
+ });
+ V.sort((x,y)=>x.d<y.d?-1:1);TR.sort((x,y)=>x.d<y.d?-1:1);FU.sort((x,y)=>x.d<y.d?-1:1);
+ const PR={};TR.forEach(r=>{const k=r.p.trim().toUpperCase();const o=PR[k]||(PR[k]={p:r.p.trim(),n:0,f:new Set(),ok:0,dv:0,no:0});o.n++;o.f.add(r.f);if(o[r.res]!==undefined)o[r.res]++});
+ return{a,b,label,V,TR,FU,AC,PR:Object.values(PR).sort((x,y)=>y.n-x.n||(x.p<y.p?-1:1))};
+}
+function tekView(top){
+ const T=tekData(),rb=r=>r?`<span class="rs ${r}">${RES[r]}</span>`:'<span class="hint">—</span>',fn=f=>esc((F[f]||{n:f}).n),un=p=>esc((U[p]||{n:p}).n);
+ let h=top+`<div class="row noprint" style="margin-top:10px;gap:8px;flex-wrap:wrap"><div class="seg"><button data-a="tp" data-v="hf" class="${S.tp==='hf'?'on':''}">Haftalık</button><button data-a="tp" data-v="ay" class="${S.tp!=='hf'?'on':''}">Aylık</button></div></div>${S.tp==='hf'?`<div class="row noprint" style="margin-top:8px;gap:8px;flex-wrap:nowrap"><button class="btn sm ghost" data-a="wk" data-v="-1" aria-label="Önceki hafta">‹</button><b class="sp" style="text-align:center">${T.label}</b><button class="btn sm ghost" data-a="wk" data-v="1" aria-label="Sonraki hafta">›</button></div>`:`<div class="row noprint" style="margin-top:8px"><label class="fld" style="margin:0"><select data-a="rep" aria-label="Ay seçimi">${monthOpts()}</select></label></div>`}`;
+ h+=`<div class="ponly"><b>Smaltochimica · Navasera</b> — Teknik saha özeti<br><span style="font-size:20px"><b>${T.label}</b></span> · hazırlanma: ${fdt(TODAY)} ${TODAY.slice(0,4)}</div>`;
+ h+=`<p class="hint">${T.label}: kapatılmış ziyaretlerdeki teknik çalışmalar. Yol, km ve masraf bu özette yoktur.${T.AC.length?` <b>${T.AC.length} ziyaret henüz kapatılmadı</b> (${T.AC.map(t=>fn(t.stops[0].f)).join(', ')}).`:''}</p>`;
+ const nf=new Set(T.V.flatMap(v=>v.st.map(o=>o.x.f))).size,ok=T.TR.filter(r=>r.res==='ok').length;
+ h+=`<div class="tiles"><div class="tile"><b>${T.V.length}</b><span>ziyaret</span></div><div class="tile"><b>${nf}</b><span>fabrika</span></div><div class="tile"><b>${T.TR.length}</b><span>ürün denemesi (${T.PR.length} farklı ürün)</span></div><div class="tile"><b>${ok}</b><span>olumlu deneme</span></div></div>`;
+ h+=`<section class="rp"><h3>Ürün bazında</h3><table class="stack"><thead><tr><th>Ürün</th><th class="r">Deneme</th><th>Fabrikalar</th><th class="r">Olumlu</th><th class="r">Devam</th><th class="r">Olumsuz</th></tr></thead><tbody>${T.PR.map(o=>`<tr><td><b>${esc(o.p)}</b></td><td class="r">${o.n}</td><td>${[...o.f].map(fn).join(', ')}</td><td class="r">${o.ok||''}</td><td class="r">${o.dv||''}</td><td class="r">${o.no||''}</td></tr>`).join('')||'<tr><td colspan="6">Bu dönemde ürün denemesi kaydı yok</td></tr>'}</tbody></table></section>`;
+ h+=`<section class="rp"><h3>Deneme listesi</h3><div class="scroll"><table class="stack"><thead><tr><th>Tarih</th><th>Fabrika</th><th>Ürün</th><th>Nasıl denendi</th><th>Gözlem</th><th>Sonuç</th><th>Kim</th></tr></thead><tbody>${T.TR.map(r=>`<tr><td>${fdt(r.d)}</td><td>${fn(r.f)}</td><td><b>${esc(r.p)}</b></td><td>${esc(r.cond||'')}</td><td>${esc(r.out||'')}</td><td>${rb(r.res)}</td><td>${un(r.by)}</td></tr>`).join('')||'<tr><td colspan="7">Kayıt yok</td></tr>'}</tbody></table></div></section>`;
+ h+=`<section class="rp"><h3>Ziyaretler ve teknisyen notları</h3>${T.V.map(v=>`<div class="tk"><h4>${fdt(v.d)} · ${v.st.map(o=>fn(o.x.f)).join(' → ')}</h4><span class="hint">${COMP[v.t.co]||''} · ${v.t.ppl.map(un).join(', ')}</span>${v.kis.map(k=>`<div class="ps"><b>${un(k.p)}</b>${k.yok?' <span class="hint">— kendi notunu henüz eklemedi</span>':''}${k.note?`<div>${esc(k.note).replace(/\n/g,'<br>')}</div>`:''}${k.st.map(q=>q.tr.length||q.res||q.fu?`<div class="hint" style="color:inherit">${fn(q.f)}: ${q.tr.map(r=>`${esc(r.p)}${r.res?' ('+RES[r.res]+')':''}`).join(', ')||'ürün denemesi yok'} · genel sonuç ${rb(q.res)}${q.fu?` · takip ${fdt(q.fu)}`:''}</div>`:'').join('')}</div>`).join('')}</div>`).join('')||'<p class="hint">Bu dönemde kapatılmış ziyaret yok.</p>'}</section>`;
+ h+=`<section class="rp"><h3>Takip edilecekler</h3><table class="stack"><thead><tr><th>Fabrika</th><th>Takip tarihi</th><th>Hangi şartta</th><th>Kim</th></tr></thead><tbody>${T.FU.map(o=>`<tr><td>${fn(o.f)}</td><td>${fdt(o.d)}</td><td>${esc(o.n||'')}</td><td>${un(o.by)}</td></tr>`).join('')||'<tr><td colspan="4">Takip ziyareti girilmemiş</td></tr>'}</tbody></table></section>`;
+ h+=`<div class="acts noprint" style="margin-top:16px"><button class="btn" data-a="tprint">PDF olarak kaydet / yazdır</button></div><p class="hint noprint">Açılan pencerede "PDF olarak kaydet" seçin. Telefonda: Paylaş → Yazdır.</p>`;
+ return h;
+}
 function repView(){
  const D=repData(),t=D.tot,mx=Math.max(1,...Object.values(D.per).map(o=>o.km));
  if(me().acc){return`<div class="row"><h2 style="font-size:30px" class="sp">Masraf raporu</h2><label class="fld" style="margin:0"><select data-a="rep" aria-label="Ay seçimi">${monthOpts()}</select></label></div><p class="hint">${me().pm?'Personel ve masraf görünümü. Takvim ve ziyaret notları görünmez.':'Muhasebe görünümü: sadece masraflar. Takvim ve ziyaret notları görünmez.'}</p>`+expView(D)+avgView(D)+(me().pm?`<section class="rp"><h3>Personel: sahada geçen süre</h3><table class="stack"><thead><tr><th>Kişi</th><th class="r">Seyahat</th><th class="r">Sahada gün</th><th class="r">Konaklama (gece)</th><th class="r">Yol saati</th></tr></thead><tbody>${Object.entries(D.per).map(([p,o])=>`<tr><td><b>${esc(U[p].n)}</b></td><td class="r">${o.n}</td><td class="r">${o.d}</td><td class="r">${o.ni}</td><td class="r">${nf1.format(o.h)}</td></tr>`).join('')||'<tr><td colspan="5">Kayıt yok</td></tr>'}</tbody></table></section>`:'')}
- let h=`<div class="row"><h2 style="font-size:30px" class="sp">Aylık rapor</h2><label class="fld" style="margin:0"><select data-a="rep" aria-label="Ay seçimi">${monthOpts()}</select></label></div>`;
+ const rk=`<div class="seg noprint" style="margin-bottom:10px"><button data-a="rk" data-v="tek" class="${S.rk!=='mas'?'on':''}">Teknik özet</button><button data-a="rk" data-v="mas" class="${S.rk==='mas'?'on':''}">Masraf raporu</button></div>`;
+ if(S.rk!=='mas')return tekView(rk+`<h2 style="font-size:30px">Teknik özet</h2>`);
+ let h=rk+`<div class="row"><h2 style="font-size:30px" class="sp">Aylık rapor</h2><label class="fld" style="margin:0"><select data-a="rep" aria-label="Ay seçimi">${monthOpts()}</select></label></div>`;
  h+=`<p class="hint">${D.label}: yalnızca kapatılmış ziyaretler sayılır.${D.P.length?` Bu ay ${D.P.length} ziyaret henüz kapatılmadı.`:''}</p>`;
  h+=`<div class="tiles"><div class="tile"><b>${t.n}</b><span>seyahat</span></div><div class="tile"><b>${nf.format(t.km)}</b><span>km</span></div><div class="tile"><b>${nf1.format(t.h)}</b><span>saat yol</span></div><div class="tile"><b>${t.pn}</b><span>kişi × gece konaklama</span></div></div>`;
  h+=`<div class="cost"><div><span>Yakıt + elektrik</span><b>${tl(t.fuel)}</b></div><div><span>Otel (tahmini)</span><b>${tl(t.hotel)}</b></div><div class="tot"><span>Toplam (tahmini)</span><b>${tl(t.fuel+t.hotel)}</b></div></div>`+expView(D)+canView(D);
@@ -1512,6 +1554,11 @@ document.addEventListener('click',async e=>{
   case'delpg':S.pg=S.pg.filter(x=>x.id!==v);save();close();render();break;
   case'res':D.stops[+b.dataset.i].res=v;drawClose();break;
   case'notif':openNotif();break;
+  case'rk':S.rk=v;render();break;
+  case'tp':S.tp=v;render();break;
+  case'wk':S.wk=addD(S.wk||pzt(TODAY),7*(+v));render();break;
+  case'tprint':window.print();break;
+  case'tekoz':close();S.tab='rep';S.rk='tek';S.tp='ay';S.rep=v;render();scrollTo(0,0);break;
   case'fac':openFac(v);break;
   case'plantodo':{const x=S.todo.find(y=>y.id===v);close();openPlan(null,x.d>=TODAY?x.d:TODAY);D.reg=F[x.f].r;D.hz=hzDef(D.reg);D.stops=[{f:x.f,d:D.start,ok:1}];D.todo=x.id;drawPlan();break}
   case'planfac':{close();openPlan(null);D.reg=F[v].r;D.hz=hzDef(D.reg);D.stops=[{f:v,d:D.start,ok:1}];drawPlan();break}
