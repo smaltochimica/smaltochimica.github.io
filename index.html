@@ -719,7 +719,7 @@ function notifs(){
  ACT().forEach(t=>{const s=status(t);if(s!=='due'&&s!=='late')return;
   if(t.ppl.includes(S.user))L.push({c:s==='late'?'var(--ink)':'#e08a00',tx:`Ziyaretini kapat: <b>${esc(F[t.stops[0].f].n)}</b> (${fmtR(t)})`,a:'close',id:t.id});
   else if(u.m&&s==='late')L.push({c:'var(--ink)',tx:`<b>${esc(t.ppl.map(p=>U[p].n.split(' ')[0]).join(', '))}</b> ${esc(F[t.stops[0].f].n)} ziyaretini ${diff(t.end,TODAY)} gündür kapatmadı`,a:'close',id:t.id})});
- if(u.m&&+TODAY.slice(8)<=7){const d=pd(TODAY);d.setDate(0);const k=ymd(d).slice(0,7);L.push({c:'#1d7a4f',tx:`Geçen ayın teknik özeti hazır: <b>${MON[d.getMonth()]} ${d.getFullYear()}</b>`,a:'tekoz',id:k})}
+ if(+TODAY.slice(8)<=7){const d=pd(TODAY);d.setDate(0);const k=ymd(d).slice(0,7);L.push({c:'#1d7a4f',tx:`Geçen ayın teknik özeti hazır: <b>${MON[d.getMonth()]} ${d.getFullYear()}</b>`,a:'tekoz',id:k})}
  if(u.m){S.todo.filter(x=>!x.done&&diff(TODAY,x.d)<=14).forEach(x=>L.push({c:'#7a4a9e',tx:`Takip zamanı: <b>${esc(F[x.f].n)}</b> · ${pd(x.d).getDate()} ${MS[pd(x.d).getMonth()]}`,a:'todo',id:x.id}));
   const R=facStats();FAC.filter(f=>R[f.id].old).forEach(f=>L.push({c:'var(--red)',tx:`<b>${esc(F[f.id].n)}</b>: ${R[f.id].ago===null?'hiç ziyaret kaydı yok':R[f.id].ago+' gündür gidilmedi'}`,a:'fac',id:f.id}))}
  return L;
@@ -1076,17 +1076,20 @@ function expView(D){
 // Teknik özet (18.12.2026): haftalık/aylık; yol-km-masraf yok, sadece teknik işler
 const fdt=x=>{const d=pd(x);return d.getDate()+' '+MS[d.getMonth()]};
 const pzt=x=>{const d=pd(x);d.setDate(d.getDate()-(d.getDay()+6)%7);return ymd(d)};
+const tkKisi=()=>S.tkp===undefined?(me()&&me().m?'':S.user):S.tkp;
 function tekData(){
  let a,b,label;
  if(S.tp==='hf'){a=S.wk||(S.wk=pzt(TODAY));b=addD(a,6);const A=pd(a),B=pd(b);label=`${A.getDate()}${A.getMonth()===B.getMonth()?'':' '+MS[A.getMonth()]} – ${B.getDate()} ${MS[B.getMonth()]} ${B.getFullYear()} haftası`}
  else{const[y,m]=S.rep.split('-').map(Number);a=S.rep+'-01';b=ymd(new Date(y,m,0));label=MON[m-1]+' '+y}
- const inP=d=>d>=a&&d<=b,V=[],TR=[],FU=[],AC=[];
+ const inP=d=>d>=a&&d<=b,V=[],TR=[],FU=[],AC=[],KP=tkKisi();if(KP)label+=' · '+(U[KP]?U[KP].n:KP);
  S.trips.filter(t=>t.st!=='iptal').forEach(t=>{
   const sd=x=>x.d||t.start;
+  if(KP&&!t.ppl.includes(KP))return;
   if(t.st!=='done'){if(t.stops.some(x=>inP(sd(x)))&&t.start<=TODAY)AC.push(t);return}
   const st=t.stops.map((x,i)=>({x,i,d:sd(x)})).filter(o=>inP(o.d)&&o.x.ok!==0);if(!st.length)return;
   const pc=pcOf(t),kis=Object.entries(pc).map(([p,o])=>({p,note:o.note||'',st:st.map(({x,i,d})=>{const m=(o.stops||[])[i]||{};return{f:x.f,d,ok:m.ok,tr:(m.tr||[]).filter(r=>r.p&&r.p.trim()),res:m.res||'',fu:m.fu||'',fun:m.fun||''}}).filter(q=>q.ok!==0)}));
   t.ppl.filter(p=>!pc[p]).forEach(p=>kis.push({p,yok:1,note:'',st:[]}));
+  if(KP){const k=kis.filter(x=>x.p===KP);kis.length=0;kis.push(...k)}
   kis.forEach(k=>k.st.forEach(q=>{q.tr.forEach(r=>TR.push({...r,f:q.f,d:q.d,by:k.p}));if(q.fu)FU.push({f:q.f,d:q.fu,n:q.fun,by:k.p})}));
   V.push({t,st,kis,d:st[0].d});
  });
@@ -1096,7 +1099,7 @@ function tekData(){
 }
 function tekView(top){
  const T=tekData(),rb=r=>r?`<span class="rs ${r}">${RES[r]}</span>`:'<span class="hint">—</span>',fn=f=>esc((F[f]||{n:f}).n),un=p=>esc((U[p]||{n:p}).n);
- let h=top+`<div class="row noprint" style="margin-top:10px;gap:8px;flex-wrap:wrap"><div class="seg"><button data-a="tp" data-v="hf" class="${S.tp==='hf'?'on':''}">Haftalık</button><button data-a="tp" data-v="ay" class="${S.tp!=='hf'?'on':''}">Aylık</button></div></div>${S.tp==='hf'?`<div class="row noprint" style="margin-top:8px;gap:8px;flex-wrap:nowrap"><button class="btn sm ghost" data-a="wk" data-v="-1" aria-label="Önceki hafta">‹</button><b class="sp" style="text-align:center">${T.label}</b><button class="btn sm ghost" data-a="wk" data-v="1" aria-label="Sonraki hafta">›</button></div>`:`<div class="row noprint" style="margin-top:8px"><label class="fld" style="margin:0"><select data-a="rep" aria-label="Ay seçimi">${monthOpts()}</select></label></div>`}`;
+ let h=top+`<div class="row noprint" style="margin-top:10px;gap:8px;flex-wrap:wrap"><div class="seg"><button data-a="tp" data-v="hf" class="${S.tp==='hf'?'on':''}">Haftalık</button><button data-a="tp" data-v="ay" class="${S.tp!=='hf'?'on':''}">Aylık</button></div></div>${S.tp==='hf'?`<div class="row noprint" style="margin-top:8px;gap:8px;flex-wrap:nowrap"><button class="btn sm ghost" data-a="wk" data-v="-1" aria-label="Önceki hafta">‹</button><b class="sp" style="text-align:center">${T.label}</b><button class="btn sm ghost" data-a="wk" data-v="1" aria-label="Sonraki hafta">›</button></div>`:`<div class="row noprint" style="margin-top:8px"><label class="fld" style="margin:0"><select data-a="rep" aria-label="Ay seçimi">${monthOpts()}</select></label></div>`}<div class="row noprint" style="margin-top:8px"><label class="fld" style="margin:0"><select data-a="tkp" aria-label="Kimin raporu">${(()=>{const k=tkKisi();return`<option value=""${k?'':' selected'}>Tüm ekip</option>`+TEAM.map(u=>`<option value="${u.id}"${k===u.id?' selected':''}>${u.id===S.user?'Sadece benim çalışmalarım':esc(u.n)}</option>`).join('')})()}</select></label></div>`;
  h+=`<div class="ponly"><b>Smaltochimica · Navasera</b> — Teknik saha özeti<br><span style="font-size:20px"><b>${T.label}</b></span> · hazırlanma: ${fdt(TODAY)} ${TODAY.slice(0,4)}</div>`;
  h+=`<p class="hint">${T.label}: kapatılmış ziyaretlerdeki teknik çalışmalar. Yol, km ve masraf bu özette yoktur.${T.AC.length?` <b>${T.AC.length} ziyaret henüz kapatılmadı</b> (${T.AC.map(t=>fn(t.stops[0].f)).join(', ')}).`:''}</p>`;
  const nf=new Set(T.V.flatMap(v=>v.st.map(o=>o.x.f))).size,ok=T.TR.filter(r=>r.res==='ok').length;
@@ -1392,6 +1395,7 @@ document.addEventListener('change',e=>{
  const el=e.target;
  if(el.id==='camf'){const f=el.files&&el.files[0];if(!f)return;const img=new Image();img.onload=()=>{const s=Math.min(1,900/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);EXI=c.toDataURL('image/jpeg',.6);URL.revokeObjectURL(img.src);EXD=1;EXO=1;EXE=null;EXPATH=null;EXF={t:EXF.t||'yakit',a:'',n:'',d:TODAY};render()};img.onerror=()=>toast('Fotoğraf okunamadı');img.src=URL.createObjectURL(f);return}
  if(el.dataset.a==='rep'){S.rep=el.value;render();return}
+ if(el.dataset.a==='tkp'){S.tkp=el.value;render();return}
  if(el.dataset.s){S.set[el.dataset.s]=Number(el.value)||0;save();toast('Kaydedildi');return}
  if(el.dataset.toll){S.toll[el.dataset.toll]=Math.max(0,Number(el.value)||0);S.tollU[el.dataset.toll]={d:TODAY,by:S.user};save();render();toast('Kaydedildi');return}
  if(el.dataset.tl){const o=S.tolls.find(x=>x.id===el.dataset.tl);if(o){if(el.dataset.tf==='p')o.p=Math.max(0,Number(el.value)||0);else o.n=el.value.trim();o.d=TODAY;o.by=S.user;save();render();toast('Kaydedildi')}return}
