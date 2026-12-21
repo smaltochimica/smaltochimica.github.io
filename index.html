@@ -995,11 +995,120 @@ function listView(){
  return banner()+`<div class="row" style="margin-bottom:12px"><div class="seg">${[['acik','Açık'],['ben','Benim'],['done','Tamamlanan'],['iptal','İptal'],['all','Tümü']].map(([k,n])=>`<button data-a="flt" data-v="${k}" class="${S.flt===k?'on':''}">${n}</button>`).join('')}</div></div>`+(L.length?L.map(tripCard).join(''):'<p class="hint">Kayıt yok.</p>');
 }
 
+// Muhasebe talepleri (21.12.2026): dönem aralığı, masraf filtreleri, kişi/seyahat özeti, ay×firma tablosu, çok sayfalı Excel
+const ymAdd=(k,n)=>{let[y,m]=k.split('-').map(Number);m+=n;while(m>12){m-=12;y++}while(m<1){m+=12;y--}return y+'-'+pad(m)};
+const repA=()=>S.rep,repB=()=>(S.repE&&S.repE>=S.rep)?S.repE:S.rep;
+const inRep=k=>!!k&&k>=repA()&&k<=repB();
+const repMonths=()=>{const o=[];for(let k=repA();k<=repB()&&o.length<36;k=ymAdd(k,1))o.push(k);return o};
+const ymLbl=k=>{const[y,m]=k.split('-');return MON[m-1]+' '+y};
+const repLabel=()=>{const a=repA(),b=repB();if(a===b)return ymLbl(a);const[ya,ma]=a.split('-'),[yb,mb]=b.split('-');return ya===yb?MON[ma-1]+' – '+MON[mb-1]+' '+yb:ymLbl(a)+' – '+ymLbl(b)};
+const monthOptsE=()=>{const y=new Date().getFullYear();let o='';for(const yy of [y-1,y,y+1])MON.forEach((n,i)=>{const k=yy+'-'+pad(i+1);o+=`<option value="${k}"${k===repB()?' selected':''}>${n} ${yy}</option>`});return o};
+function perSel(){
+ const cur=TODAY.slice(0,7),y=TODAY.slice(0,4);
+ const Q=[['Bu ay',cur,cur],['Son 3 ay',ymAdd(cur,-2),cur],['Yılbaşından beri',y+'-01',cur],['Tüm yıl',y+'-01',y+'-12']];
+ return`<div class="row noprint" style="gap:8px;flex-wrap:wrap;margin:6px 0 4px"><label class="fld" style="margin:0"><span>Başlangıç ayı</span><select data-a="rep" aria-label="Başlangıç ayı">${monthOpts()}</select></label><label class="fld" style="margin:0"><span>Bitiş ayı</span><select data-a="repE" aria-label="Bitiş ayı">${monthOptsE()}</select></label></div><div class="chips noprint" style="margin-bottom:6px">${Q.map(([n,a,b])=>`<button class="pc${repA()===a&&repB()===b?' on':''}" data-a="repq" data-v="${a}|${b}">${n}</button>`).join('')}</div>`;
+}
+const COK=()=>Object.keys(COMP).filter(k=>k!=='O');
+const MF=()=>S.mf||(S.mf={p:'',co:'',t:'',doc:'',v:'',q:''});
+const mfAny=()=>{const f=MF();return!!(f.p||f.co||f.t||f.doc||f.v||f.q)};
+const mfAmt=(t,e)=>{const f=MF();return f.co?e.amt*(expShare(t,e)[f.co]||0):e.amt};
+function mfPass(t,e){const f=MF();
+ if(f.p&&e.by!==f.p)return false;
+ if(f.co&&!((expShare(t,e)[f.co]||0)>0))return false;
+ if(f.t&&e.t!==f.t)return false;
+ if(f.doc&&(e.doc?'y':'n')!==f.doc)return false;
+ if(f.v&&(f.v==='ofis'?!t.ofis:(t.ofis||t.reg!==f.v)))return false;
+ if(f.q){const s=(e.note||'')+' '+(t.ofis?'Eskişehir seyahat dışı':REG[t.reg].n+' '+t.stops.map(x=>F[x.f].n).join(' '));if(!norm(s).includes(norm(f.q)))return false}
+ return true}
+const mfX=D=>D.X.filter(({t,e})=>mfPass(t,e));
+function mfBar(D){
+ const f=MF(),o=(k,v,n)=>`<option value="${v}"${f[k]===v?' selected':''}>${n}</option>`;
+ const ppl=[...new Set(D.X.map(({e})=>e.by))].filter(p=>U[p]).sort((a,b)=>U[a].n<U[b].n?-1:1);
+ const regs=[...new Set(D.X.filter(({t})=>!t.ofis).map(({t})=>t.reg))];
+ const sel=(k,lbl,opts)=>`<label class="fld" style="margin:0;min-width:140px"><span>${lbl}</span><select data-mf="${k}" aria-label="${lbl}">${o(k,'','Tümü')}${opts}</select></label>`;
+ return`<div class="card noprint" style="padding:10px 12px;margin:4px 0 10px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">`+
+  sel('p','Kişi',ppl.map(p=>o('p',p,esc(U[p].n))).join(''))+
+  (MULTICO?sel('co','Firma',COK().map(k=>o('co',k,COMP[k])).join('')):'')+
+  sel('t','Tür',Object.entries(ET).map(([k,n])=>o('t',k,n)).join(''))+
+  sel('doc','Belge',o('doc','y','Fişli')+o('doc','n','Belgesiz'))+
+  sel('v','Ziyaret',o('v','ofis','Eskişehir (seyahat dışı)')+regs.map(r=>o('v',r,esc(REG[r].n))).join(''))+
+  `<label class="fld" style="margin:0;min-width:160px"><span>Açıklamada ara</span><input data-mf="q" value="${esc(f.q)}" placeholder="Örn. otel, Kale"></label>`+
+  (mfAny()?`<button class="btn sm ghost" data-a="mfclr">Filtreyi temizle</button>`:'')+
+  `</div>${mfAny()?`<p class="hint" style="margin:6px 0 0">Filtre uygulandı: aşağıdaki tüm tablolar, liste ve Excel yalnızca seçilen kayıtları gösterir.${f.co&&MULTICO?' “Ortak” fişlerde yalnızca '+COMP[f.co]+' payı sayılır.':''}</p>`:''}</div>`;
+}
+// Tablo verileri (ekran ve Excel ortak kullanır)
+function monRows(D,FX){
+ const M={};D.months.forEach(k=>M[k]={co:{},doc:0,nod:0});
+ FX.forEach(({t,e})=>{const k=String(e.d||t.start).slice(0,7),o=M[k]||(M[k]={co:{},doc:0,nod:0}),a=mfAmt(t,e),sh=expShare(t,e);
+  o[e.doc?'doc':'nod']+=a;const f=MF();COK().forEach(c=>{if(f.co&&c!==f.co)return;o.co[c]=(o.co[c]||0)+e.amt*(sh[c]||0)})});
+ const L=Object.keys(M).sort().map(k=>({k,...M[k]}));return L.length>6?L.filter(o=>o.doc+o.nod>0):L;
+}
+function perRows(D,FX){
+ const f=MF(),P={};
+ const g=p=>P[p]||(P[p]={p,n:0,d:0,km:0,amt:0,doc:0,nod:0});
+ if(!f.co&&!f.t&&!f.doc&&!f.v&&!f.q)D.T.forEach(t=>t.ppl.forEach(p=>{if(f.p&&p!==f.p)return;const o=g(p);o.n++;o.d+=diff(t.start,t.end)+1;o.km+=calc(t).km}));
+ else{const seen=new Set();FX.forEach(({t,e})=>{if(t.ofis||status(t)!=='done'||seen.has(t.id+e.by))return;seen.add(t.id+e.by);const o=g(e.by);o.n++;o.d+=diff(t.start,t.end)+1;o.km+=calc(t).km})}
+ FX.forEach(({t,e})=>{const o=g(e.by),a=mfAmt(t,e);o.amt+=a;o[e.doc?'doc':'nod']+=a});
+ return Object.values(P).filter(o=>U[o.p]).sort((a,b)=>b.amt-a.amt);
+}
+function tripRows(D,FX){
+ const R={};
+ FX.forEach(({t,e})=>{const o=R[t.id]||(R[t.id]={t,amt:0,doc:0,nod:0,n:0});const a=mfAmt(t,e);o.amt+=a;o[e.doc?'doc':'nod']+=a;o.n++});
+ if(!mfAny())D.T.forEach(t=>{if(!R[t.id])R[t.id]={t,amt:0,doc:0,nod:0,n:0}});
+ return Object.values(R).map(o=>{const t=o.t,days=diff(t.start,t.end)+1,pp=t.ppl.length;
+  return{...o,ofis:!!t.ofis,tarih:t.ofis?ymLbl(t.start.slice(0,7)):fmtR(t),yer:t.ofis?'Eskişehir (seyahat dışı)':REG[t.reg].n+': '+t.stops.map(s=>F[s.f].n).join(', '),
+   kisi:t.ppl.map(p=>U[p]?U[p].n:p).join(', '),dur:t.ofis?'—':SL[status(t)],km:t.ofis?0:calc(t).km,days:t.ofis?0:days,pd:t.ofis?0:days*pp}})
+  .sort((a,b)=>a.t.start<b.t.start?-1:1);
+}
+function expView(D){
+ const FX=mfX(D),x={doc:0,nod:0,ty:{},co:{}};COK().forEach(c=>x.co[c]={doc:0,nod:0});
+ FX.forEach(({t,e})=>{const k=e.doc?'doc':'nod',a=mfAmt(t,e);x[k]+=a;const y=x.ty[e.t]||(x.ty[e.t]={doc:0,nod:0});y[k]+=a;const sh=expShare(t,e),f=MF();for(const c in sh)if(x.co[c]&&(!f.co||c===f.co))x.co[c][k]+=e.amt*sh[c]});
+ let h=`<section class="rp"><h3>Gerçek masraflar · ${D.label}</h3>`+mfBar(D);
+ h+=`<div class="cost"><div><span>Fişli / faturalı</span><b>${tl(x.doc)}</b></div><div><span>Belgesiz</span><b>${tl(x.nod)}</b></div><div class="tot"><span>Toplam${mfAny()?' (filtreli)':''}</span><b>${tl(x.doc+x.nod)}</b></div></div>`;
+ h+=`<table style="margin-top:10px"><tr><th>Tür</th><th class="r">Fişli</th><th class="r">Belgesiz</th><th class="r">Toplam</th></tr>${Object.entries(ET).filter(([k])=>x.ty[k]).map(([k,n])=>{const o=x.ty[k];return`<tr><td>${n}</td><td class="r">${tl(o.doc)}</td><td class="r">${tl(o.nod)}</td><td class="r"><b>${tl(o.doc+o.nod)}</b></td></tr>`}).join('')||'<tr><td colspan="4">Kayıt yok</td></tr>'}</table>`;
+ if(MULTICO)h+=`<table style="margin-top:10px"><tr><th>Firma</th><th class="r">Fişli</th><th class="r">Belgesiz</th><th class="r">Toplam</th></tr>${COK().filter(k=>!MF().co||k===MF().co).map(k=>{const o=x.co[k];return`<tr><td><span class="badge c-${k}">${COMP[k]}</span></td><td class="r">${tl(o.doc)}</td><td class="r">${tl(o.nod)}</td><td class="r"><b>${tl(o.doc+o.nod)}</b></td></tr>`}).join('')}</table><p class="hint">Her fiş, fiş eklenirken seçilen firmaya yazılır; seçilmemişse seyahatin firmasına. “Ortak” işaretli fişler seyahatte girilen orana göre ikiye bölünür.</p>`;
+ const MR=monRows(D,FX),cks=MULTICO?COK().filter(k=>!MF().co||k===MF().co):[];
+ if(MR.length>1||MULTICO){
+  const sum=MR.reduce((s,o)=>{s.doc+=o.doc;s.nod+=o.nod;cks.forEach(c=>s.co[c]=(s.co[c]||0)+(o.co[c]||0));return s},{doc:0,nod:0,co:{}});
+  h+=`<h3 style="font-size:20px;margin-top:16px">Aylara ${MULTICO?'ve firmalara ':''}göre masraf</h3><div class="scroll"><table class="stack"><thead><tr><th>Ay</th>${cks.map(c=>`<th class="r">${COMP[c]}</th>`).join('')}<th class="r">Fişli</th><th class="r">Belgesiz</th><th class="r">Toplam</th></tr></thead><tbody>${MR.map(o=>`<tr><td>${ymLbl(o.k)}</td>${cks.map(c=>`<td class="r">${tl(o.co[c]||0)}</td>`).join('')}<td class="r">${tl(o.doc)}</td><td class="r">${tl(o.nod)}</td><td class="r"><b>${tl(o.doc+o.nod)}</b></td></tr>`).join('')}<tr><td><b>Toplam</b></td>${cks.map(c=>`<td class="r"><b>${tl(sum.co[c]||0)}</b></td>`).join('')}<td class="r"><b>${tl(sum.doc)}</b></td><td class="r"><b>${tl(sum.nod)}</b></td><td class="r"><b>${tl(sum.doc+sum.nod)}</b></td></tr></tbody></table></div><p class="hint">Masraflar fişin tarihindeki aya yazılır.${D.months.length>6?' Masrafı olmayan aylar gösterilmez.':''}</p>`;
+ }
+ h+=`<h3 style="font-size:20px;margin-top:16px">Masraf listesi (${FX.length})</h3><div class="scroll"><table class="stack"><thead><tr><th>Tarih</th><th>Kişi</th>${MULTICO?'<th>Firma</th>':''}<th>Ziyaret</th><th>Tür</th><th>Belge</th><th class="r">Tutar</th><th>Açıklama</th><th>Fiş</th></tr></thead><tbody>${FX.map(({t,e})=>`<tr><td>${pd(e.d).getDate()} ${MS[pd(e.d).getMonth()]}${D.months.length>1?' '+String(e.d).slice(0,4):''}</td><td>${esc(U[e.by]?.n)}</td>${MULTICO?`<td>${COMP[expCo(t,e)]}</td>`:''}<td>${t.ofis?'Eskişehir (seyahat dışı)':REG[t.reg].n+': '+t.stops.map(s=>esc(F[s.f].n)).join(', ')}</td><td>${ET[e.t]}</td><td><span class="bd ${e.doc?'y':'n'}">${e.doc?'Fişli':'Belgesiz'}</span></td><td class="r">${tl(mfAmt(t,e))}</td><td>${esc(e.note)}</td><td>${e.img||e.path?fimg(e,'thumb'):''}</td></tr>`).join('')||`<tr><td colspan="${MULTICO?9:8}">${mfAny()?'Filtreye uyan masraf yok':'Bu dönemde masraf yok'}</td></tr>`}${FX.length?`<tr><td colspan="${MULTICO?6:5}"><b>Toplam</b></td><td class="r"><b>${tl(x.doc+x.nod)}</b></td><td colspan="2"></td></tr>`:''}</tbody></table></div>`;
+ h+=`<div class="acts" style="margin-top:12px"><button class="btn" data-a="copyx" data-dl="1">Excel'e indir</button><button class="btn ghost" data-a="copyx">Listeyi kopyala</button></div><p class="hint">Excel'e indir: seçilen dönemin${mfAny()?' filtrelenmiş':''} masraf listesi ile ay/firma, kişi ve seyahat özetleri ayrı sayfalarda. Fiş fotoğrafları her kaydın içinde.</p></section>`;
+ return h+sumView(D,FX);
+}
+function sumView(D,FX){
+ const PR=perRows(D,FX),TR=tripRows(D,FX),f=MF();
+ let h=`<section class="rp"><h3>Kişi bazında özet · ${D.label}</h3><div class="scroll"><table class="stack"><thead><tr><th>Kişi</th><th class="r">Seyahat</th><th class="r">Sahada gün</th><th class="r">Km</th><th class="r">Fişli</th><th class="r">Belgesiz</th><th class="r">Harcama</th><th class="r">Gün başına</th></tr></thead><tbody>${PR.map(o=>`<tr><td><b>${esc(U[o.p].n)}</b></td><td class="r">${o.n}</td><td class="r">${o.d}</td><td class="r">${nf.format(o.km)}</td><td class="r">${tl(o.doc)}</td><td class="r">${tl(o.nod)}</td><td class="r"><b>${tl(o.amt)}</b></td><td class="r">${o.d?tl(o.amt/o.d):'—'}</td></tr>`).join('')||'<tr><td colspan="8">Kayıt yok</td></tr>'}</tbody></table></div><p class="hint">Seyahat, gün ve km: kişinin katıldığı kapatılmış seyahatler. Harcama: kişinin girdiği tüm fişler (seyahat dışı dahil). Gün başına: harcama ÷ sahada gün.</p></section>`;
+ h+=`<section class="rp"><h3>Seyahat bazında özet · ${D.label}</h3><div class="scroll"><table class="stack"><thead><tr><th>Tarih</th><th>Seyahat</th><th>Kişiler</th><th>Durum</th><th class="r">Km</th><th class="r">Gün</th><th class="r">Fiş</th><th class="r">Harcama</th><th class="r">Kişi·gün başına</th></tr></thead><tbody>${TR.map(o=>`<tr><td>${o.tarih}</td><td>${esc(o.yer)}</td><td>${esc(o.kisi)}</td><td>${o.dur}</td><td class="r">${o.km?nf.format(o.km):'—'}</td><td class="r">${o.days||'—'}</td><td class="r">${o.n}</td><td class="r"><b>${tl(o.amt)}</b></td><td class="r">${o.pd?tl(o.amt/o.pd):'—'}</td></tr>`).join('')||'<tr><td colspan="9">Kayıt yok</td></tr>'}</tbody></table></div><p class="hint">Kişi·gün başına: seyahatin harcaması ÷ (gün × giden kişi sayısı).${f.p?' Kişi filtresinde yalnızca o kişinin fişleri sayılır.':''}</p></section>`;
+ return h;
+}
+let XLSXP=null;
+const loadXLSX=()=>XLSXP||(XLSXP=new Promise((ok,no)=>{if(window.XLSX)return ok(window.XLSX);const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';s.onload=()=>window.XLSX?ok(window.XLSX):no(new Error('xlsx'));s.onerror=()=>{XLSXP=null;no(new Error('xlsx'))};document.head.appendChild(s)}));
+function expRows(D,FX,txt){
+ const r2=x=>{const v=Math.round(x*100)/100;return txt?String(v).replace('.',','):v};
+ const head=['Tarih','Kişi'].concat(MULTICO?['Firma'].concat(COK().map(c=>COMP[c]+' payı')):[]).concat(['Bölge','Fabrikalar','Tür','Belge','Tutar TL','Açıklama']);
+ return[head].concat(FX.map(({t,e})=>{const sh=expShare(t,e);return[e.d,U[e.by]?.n||''].concat(MULTICO?[COMP[expCo(t,e)]].concat(COK().map(c=>r2(e.amt*(sh[c]||0)))):[]).concat([t.ofis?'Eskişehir (seyahat dışı)':REG[t.reg].n,t.ofis?'':t.stops.map(x=>F[x.f].n).join(', '),ET[e.t],e.doc?'Fişli':'Belgesiz',r2(mfAmt(t,e)),e.note||''])}));
+}
+async function expExcel(){
+ const D=repData(),FX=mfX(D),r2=x=>Math.round(x*100)/100,cks=MULTICO?COK().filter(k=>!MF().co||k===MF().co):[];
+ const name='masraflar-'+repA()+(repB()!==repA()?'_'+repB():'');
+ let X;try{X=await loadXLSX()}catch(err){dlCSV(name+'.csv',expRows(D,FX,1));toast('Excel kütüphanesi yüklenemedi; liste CSV olarak indirildi');return}
+ const f=MF(),fl=[];if(f.p)fl.push('Kişi: '+(U[f.p]?.n||f.p));if(f.co)fl.push('Firma: '+COMP[f.co]);if(f.t)fl.push('Tür: '+ET[f.t]);if(f.doc)fl.push('Belge: '+(f.doc==='y'?'Fişli':'Belgesiz'));if(f.v)fl.push('Ziyaret: '+(f.v==='ofis'?'Eskişehir (seyahat dışı)':REG[f.v].n));if(f.q)fl.push('Arama: '+f.q);
+ const wb=X.utils.book_new(),add=(rows,n,w)=>{const ws=X.utils.aoa_to_sheet(rows);if(w)ws['!cols']=w.map(x=>({wch:x}));X.utils.book_append_sheet(wb,ws,n)};
+ const MR=monRows(D,FX);
+ add([['Masraf raporu',D.label],['Filtre',fl.join(' · ')||'Yok'],['Hazırlanma',TODAY],[],['Ay'].concat(cks.map(c=>COMP[c])).concat(['Fişli','Belgesiz','Toplam'])].concat(MR.map(o=>[ymLbl(o.k)].concat(cks.map(c=>r2(o.co[c]||0))).concat([r2(o.doc),r2(o.nod),r2(o.doc+o.nod)]))).concat([['Toplam'].concat(cks.map(c=>r2(MR.reduce((s,o)=>s+(o.co[c]||0),0)))).concat([r2(MR.reduce((s,o)=>s+o.doc,0)),r2(MR.reduce((s,o)=>s+o.nod,0)),r2(MR.reduce((s,o)=>s+o.doc+o.nod,0))])]),'Ay ve firma',[18].concat(cks.map(()=>16)).concat([14,14,14]));
+ add(expRows(D,FX),'Masraf listesi',[11,18].concat(MULTICO?[14].concat(COK().map(()=>16)):[]).concat([14,30,14,10,12,40]));
+ add([['Kişi','Seyahat','Sahada gün','Km','Fişli','Belgesiz','Harcama','Gün başına']].concat(perRows(D,FX).map(o=>[U[o.p].n,o.n,o.d,Math.round(o.km),r2(o.doc),r2(o.nod),r2(o.amt),o.d?r2(o.amt/o.d):''])),'Kişi özeti',[20,9,11,9,12,12,12,12]);
+ add([['Tarih','Seyahat','Kişiler','Durum','Km','Gün','Fiş sayısı','Harcama','Kişi·gün başına']].concat(tripRows(D,FX).map(o=>[o.tarih,o.yer,o.kisi,o.dur,o.km||'',o.days||'',o.n,r2(o.amt),o.pd?r2(o.amt/o.pd):''])),'Seyahat özeti',[16,40,30,14,8,6,9,12,14]);
+ const buf=X.write(wb,{bookType:'xlsx',type:'array'});
+ const r=await dlFile(name+'.xlsx',buf,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+ toast(r==='iptal'?'İptal edildi':'Excel dosyası hazırlandı');
+}
 function repData(){
  const [y,m]=S.rep.split('-');
- const T=S.trips.filter(t=>t.start.slice(0,7)===S.rep&&status(t)==='done').sort((a,b)=>a.start<b.start?-1:1);
- const P=ACT().filter(t=>t.start.slice(0,7)===S.rep&&status(t)!=='done');
- const CX=S.trips.filter(t=>t.start.slice(0,7)===S.rep&&t.st==='iptal');
+ const T=S.trips.filter(t=>inRep(t.start.slice(0,7))&&status(t)==='done').sort((a,b)=>a.start<b.start?-1:1);
+ const P=ACT().filter(t=>inRep(t.start.slice(0,7))&&status(t)!=='done');
+ const CX=S.trips.filter(t=>inRep(t.start.slice(0,7))&&t.st==='iptal');
  const tot={km:0,h:0,n:0,fuel:0,hotel:0,pn:0};
  const co={N:{n:0,km:0,fuel:0,hotel:0},S:{n:0,km:0,fuel:0,hotel:0}};
  const per={},veh={},fac={},reg={};
@@ -1010,11 +1119,11 @@ function repData(){
   const v=veh[t.veh]||(veh[t.veh]={km:0,cost:0});v.km+=c.km;v.cost+=c.fuel;
   t.stops.filter(s=>s.ok!==0).forEach(s=>fac[s.f]=(fac[s.f]||0)+1);
   const r=reg[t.reg]||(reg[t.reg]={n:0,km:0});r.n++;r.km+=c.km});
- const X=[];S.trips.filter(t=>t.start.slice(0,7)===S.rep).forEach(t=>(t.exp||[]).forEach(e=>X.push({t,e})));(S.ofis||[]).forEach(t=>(t.exp||[]).forEach(e=>{if(String(e.d||'').slice(0,7)===S.rep)X.push({t,e})}));
+ const X=[];S.trips.filter(t=>inRep(t.start.slice(0,7))).forEach(t=>(t.exp||[]).forEach(e=>X.push({t,e})));(S.ofis||[]).forEach(t=>(t.exp||[]).forEach(e=>{if(inRep(String(e.d||'').slice(0,7)))X.push({t,e})}));
  X.sort((a,b)=>a.e.d<b.e.d?-1:1);
  const xs={doc:0,nod:0,ty:{},co:{N:{doc:0,nod:0},S:{doc:0,nod:0}}};
  X.forEach(({t,e})=>{const k=e.doc?'doc':'nod';xs[k]+=e.amt;const y=xs.ty[e.t]||(xs.ty[e.t]={doc:0,nod:0});y[k]+=e.amt;const sh=expShare(t,e);for(const c in sh)if(xs.co[c])xs.co[c][k]+=e.amt*sh[c]});
- return{T,P,CX,tot,co,per,veh,fac,reg,X,xs,label:MON[m-1]+' '+y};
+ return{T,P,CX,tot,co,per,veh,fac,reg,X,xs,label:repLabel(),months:repMonths()};
 }
 function avgView(D){
  const T=D.T;if(!T.length)return'';
@@ -1026,7 +1135,7 @@ function avgView(D){
  <table class="stack"><thead><tr><th>Kalem</th><th class="r">Toplam</th><th class="r">Seyahat başına</th><th class="r">Birim ortalama</th></tr></thead><tbody>
  ${row('yakit',km?f((by.yakit||0)/km*100)+' / 100 km':'—')}${row('otel',pn?f((by.otel||0)/pn)+' / kişi·gece':'—')}${row('yemek',pd2?f((by.yemek||0)/pd2)+' / kişi·gün':'—')}${row('yol',km?f((by.yol||0)/km*100)+' / 100 km':'—')}${row('diger','—')}
  <tr><td><b>Toplam</b></td><td class="r"><b>${f(tot)}</b></td><td class="r"><b>${f(tot/n)}</b></td><td class="r">${pd2?f(tot/pd2)+' / kişi·gün':''}</td></tr></tbody></table>
- <p class="hint">${n} kapatılmış seyahat, ${pd2} kişi·gün sahada, ${pn} kişi·gece konaklamaya göre; girilen fişlerden hesaplanır.</p></section>`;
+ <p class="hint">${n} kapatılmış seyahat, ${pd2} kişi·gün sahada, ${pn} kişi·gece konaklamaya göre; girilen fişlerden hesaplanır.${(()=>{const all=D.X.reduce((a,o)=>a+o.e.amt,0),d=all-tot;return d>0.5?` <b>Not:</b> Bu özet yalnızca kapatılmış seyahatleri kapsar. Seyahat dışı (Eskişehir) ve henüz kapatılmamış seyahatlere ait ${tl(d)} tutarındaki fişler burada yok; “Gerçek masraflar” toplamında var.`:''})()}${mfAny()?' Masraf filtreleri bu özete uygulanmaz.':''}</p></section>`;
 }
 function fisView(){
  const L=ACT().filter(t=>(me().m||t.ppl.includes(S.user))&&diff(TODAY,t.start)<=14&&diff(t.end,TODAY)<=60).sort((a,b)=>{const r=t=>status(t)==='done'?1:0;return r(a)-r(b)||(a.start<b.start?1:-1)});
@@ -1063,15 +1172,6 @@ function tripPage(){
 function canView(D){
  if(!D.CX.length)return'';
  return`<section class="rp"><h3>İptal edilen seyahatler (${D.CX.length})</h3><table class="stack"><thead><tr><th>Tarih</th><th>Fabrikalar</th><th>Kişiler</th><th>Sebep</th></tr></thead><tbody>${D.CX.map(t=>`<tr><td>${fmtR(t)}</td><td>${t.stops.map(s=>esc(F[s.f].n)).join(', ')}</td><td>${t.ppl.map(p=>esc(U[p].n.split(' ')[0])).join(', ')}</td><td>${esc(t.cancel?.why||'')}</td></tr>`).join('')}</tbody></table></section>`;
-}
-function expView(D){
- const x=D.xs;
- let h=`<section class="rp"><h3>Gerçek masraflar</h3><div class="cost"><div><span>Fişli / faturalı</span><b>${tl(x.doc)}</b></div><div><span>Belgesiz</span><b>${tl(x.nod)}</b></div><div class="tot"><span>Toplam</span><b>${tl(x.doc+x.nod)}</b></div></div>`;
- h+=`<table style="margin-top:10px"><tr><th>Tür</th><th class="r">Fişli</th><th class="r">Belgesiz</th><th class="r">Toplam</th></tr>${Object.entries(ET).filter(([k])=>x.ty[k]).map(([k,n])=>{const o=x.ty[k];return`<tr><td>${n}</td><td class="r">${tl(o.doc)}</td><td class="r">${tl(o.nod)}</td><td class="r"><b>${tl(o.doc+o.nod)}</b></td></tr>`}).join('')||'<tr><td colspan="4">Kayıt yok</td></tr>'}</table>`;
- h+=`<table style="margin-top:10px"><tr><th>Firma</th><th class="r">Fişli</th><th class="r">Belgesiz</th><th class="r">Toplam</th></tr>${['N','S'].map(k=>{const o=x.co[k];return`<tr><td><span class="badge c-${k}">${COMP[k]}</span></td><td class="r">${tl(o.doc)}</td><td class="r">${tl(o.nod)}</td><td class="r"><b>${tl(o.doc+o.nod)}</b></td></tr>`}).join('')}</table><p class="hint">Her fiş, fiş eklenirken seçilen firmaya yazılır; seçilmemişse seyahatin firmasına. “Ortak” işaretli fişler seyahatte girilen orana göre ikiye bölünür.</p>`;
- h+=`<h3 style="font-size:20px;margin-top:16px">Masraf listesi</h3><div class="scroll"><table class="stack"><thead><tr><th>Tarih</th><th>Kişi</th><th>Firma</th><th>Ziyaret</th><th>Tür</th><th>Belge</th><th class="r">Tutar</th><th>Açıklama</th><th>Fiş</th></tr></thead><tbody>${D.X.map(({t,e})=>`<tr><td>${pd(e.d).getDate()} ${MS[pd(e.d).getMonth()]}</td><td>${esc(U[e.by]?.n)}</td><td>${COMP[expCo(t,e)]}</td><td>${t.ofis?'Eskişehir (seyahat dışı)':REG[t.reg].n+': '+t.stops.map(s=>esc(F[s.f].n)).join(', ')}</td><td>${ET[e.t]}</td><td><span class="bd ${e.doc?'y':'n'}">${e.doc?'Fişli':'Belgesiz'}</span></td><td class="r">${tl(e.amt)}</td><td>${esc(e.note)}</td><td>${e.img||e.path?fimg(e,'thumb'):''}</td></tr>`).join('')||'<tr><td colspan="9">Bu ay masraf yok</td></tr>'}</tbody></table></div>`;
- h+=`<div class="acts" style="margin-top:12px"><button class="btn" data-a="copyx" data-dl="1">Excel'e indir</button><button class="btn ghost" data-a="copyx">Kopyala</button></div><p class="hint">Excel'e indir: ayın masraf listesi. Fiş fotoğrafları her kaydın içinde.</p></section>`;
- return h;
 }
 // Teknik özet (18.12.2026): haftalık/aylık; yol-km-masraf yok, sadece teknik işler
 const fdt=x=>{const d=pd(x);return d.getDate()+' '+MS[d.getMonth()]};
@@ -1113,11 +1213,11 @@ function tekView(top){
 }
 function repView(){
  const D=repData(),t=D.tot,mx=Math.max(1,...Object.values(D.per).map(o=>o.km));
- if(me().acc){return`<div class="row"><h2 style="font-size:30px" class="sp">Masraf raporu</h2><label class="fld" style="margin:0"><select data-a="rep" aria-label="Ay seçimi">${monthOpts()}</select></label></div><p class="hint">${me().pm?'Personel ve masraf görünümü. Takvim ve ziyaret notları görünmez.':'Muhasebe görünümü: sadece masraflar. Takvim ve ziyaret notları görünmez.'}</p>`+expView(D)+avgView(D)+(me().pm?`<section class="rp"><h3>Personel: sahada geçen süre</h3><table class="stack"><thead><tr><th>Kişi</th><th class="r">Seyahat</th><th class="r">Sahada gün</th><th class="r">Konaklama (gece)</th><th class="r">Yol saati</th></tr></thead><tbody>${Object.entries(D.per).map(([p,o])=>`<tr><td><b>${esc(U[p].n)}</b></td><td class="r">${o.n}</td><td class="r">${o.d}</td><td class="r">${o.ni}</td><td class="r">${nf1.format(o.h)}</td></tr>`).join('')||'<tr><td colspan="5">Kayıt yok</td></tr>'}</tbody></table></section>`:'')}
+ if(me().acc){return`<h2 style="font-size:30px;margin-bottom:0">Masraf raporu</h2>${perSel()}<p class="hint">${me().pm?'Personel ve masraf görünümü. Takvim ve ziyaret notları görünmez.':'Muhasebe görünümü: sadece masraflar. Takvim ve ziyaret notları görünmez.'}</p>`+expView(D)+avgView(D)+(me().pm?`<section class="rp"><h3>Personel: sahada geçen süre</h3><table class="stack"><thead><tr><th>Kişi</th><th class="r">Seyahat</th><th class="r">Sahada gün</th><th class="r">Konaklama (gece)</th><th class="r">Yol saati</th></tr></thead><tbody>${Object.entries(D.per).map(([p,o])=>`<tr><td><b>${esc(U[p].n)}</b></td><td class="r">${o.n}</td><td class="r">${o.d}</td><td class="r">${o.ni}</td><td class="r">${nf1.format(o.h)}</td></tr>`).join('')||'<tr><td colspan="5">Kayıt yok</td></tr>'}</tbody></table></section>`:'')}
  const rk=`<div class="seg noprint" style="margin-bottom:10px"><button data-a="rk" data-v="tek" class="${S.rk!=='mas'?'on':''}">Teknik özet</button><button data-a="rk" data-v="mas" class="${S.rk==='mas'?'on':''}">Masraf raporu</button></div>`;
  if(S.rk!=='mas')return tekView(rk+`<h2 style="font-size:30px">Teknik özet</h2>`);
- let h=rk+`<div class="row"><h2 style="font-size:30px" class="sp">Aylık rapor</h2><label class="fld" style="margin:0"><select data-a="rep" aria-label="Ay seçimi">${monthOpts()}</select></label></div>`;
- h+=`<p class="hint">${D.label}: yalnızca kapatılmış ziyaretler sayılır.${D.P.length?` Bu ay ${D.P.length} ziyaret henüz kapatılmadı.`:''}</p>`;
+ let h=rk+`<h2 style="font-size:30px;margin-bottom:0">Dönem raporu</h2>${perSel()}`;
+ h+=`<p class="hint">${D.label}: yalnızca kapatılmış ziyaretler sayılır.${D.P.length?` Bu dönemde ${D.P.length} ziyaret henüz kapatılmadı.`:''}</p>`;
  h+=`<div class="tiles"><div class="tile"><b>${t.n}</b><span>seyahat</span></div><div class="tile"><b>${nf.format(t.km)}</b><span>km</span></div><div class="tile"><b>${nf1.format(t.h)}</b><span>saat yol</span></div><div class="tile"><b>${t.pn}</b><span>kişi × gece konaklama</span></div></div>`;
  h+=`<div class="cost"><div><span>Yakıt + elektrik</span><b>${tl(t.fuel)}</b></div><div><span>Otel (tahmini)</span><b>${tl(t.hotel)}</b></div><div class="tot"><span>Toplam (tahmini)</span><b>${tl(t.fuel+t.hotel)}</b></div></div>`+expView(D)+canView(D);
  h+=`<section class="rp"><h3>Firma bazında</h3><table><tr><th>Firma</th><th class="r">Seyahat</th><th class="r">Km</th><th class="r">Yakıt</th><th class="r">Otel</th><th class="r">Toplam</th></tr>${['N','S'].map(k=>{const o=D.co[k];return`<tr><td><span class="badge c-${k}">${COMP[k]}</span></td><td class="r">${nf1.format(o.n)}</td><td class="r">${nf.format(o.km)}</td><td class="r">${tl(o.fuel)}</td><td class="r">${tl(o.hotel)}</td><td class="r"><b>${tl(o.fuel+o.hotel)}</b></td></tr>`}).join('')}</table><p class="hint">Ortak seyahatlerde km, yakıt ve otel, seyahatte girilen orana göre bölünür (varsayılan %50).</p></section>`;
@@ -1394,7 +1494,9 @@ document.addEventListener('input',e=>{if(e.target.id==='prq'){S.prq=e.target.val
 document.addEventListener('change',e=>{
  const el=e.target;
  if(el.id==='camf'){const f=el.files&&el.files[0];if(!f)return;const img=new Image();img.onload=()=>{const s=Math.min(1,900/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);EXI=c.toDataURL('image/jpeg',.6);URL.revokeObjectURL(img.src);EXD=1;EXO=1;EXE=null;EXPATH=null;EXF={t:EXF.t||'yakit',a:'',n:'',d:TODAY};render()};img.onerror=()=>toast('Fotoğraf okunamadı');img.src=URL.createObjectURL(f);return}
- if(el.dataset.a==='rep'){S.rep=el.value;render();return}
+ if(el.dataset.a==='rep'){S.rep=el.value;if(S.repE&&S.repE<S.rep)S.repE=S.rep;render();return}
+ if(el.dataset.a==='repE'){S.repE=el.value;if(S.repE<S.rep)S.rep=S.repE;render();return}
+ if(el.dataset.mf!==undefined){MF()[el.dataset.mf]=el.value;render();return}
  if(el.dataset.a==='tkp'){S.tkp=el.value;render();return}
  if(el.dataset.s){S.set[el.dataset.s]=Number(el.value)||0;save();toast('Kaydedildi');return}
  if(el.dataset.toll){S.toll[el.dataset.toll]=Math.max(0,Number(el.value)||0);S.tollU[el.dataset.toll]={d:TODAY,by:S.user};save();render();toast('Kaydedildi');return}
@@ -1440,6 +1542,8 @@ document.addEventListener('click',async e=>{
   case'day':S.sel=S.sel===v?null:v;render();break;
   case'yday':{const d=pd(v);S.cal='ay';S.y=d.getFullYear();S.m=d.getMonth();S.sel=v;render();break}
   case'flt':S.flt=v;render();break;
+  case'repq':{const[a1,b1]=v.split('|');S.rep=a1;S.repE=b1;render();break}
+  case'mfclr':S.mf=null;render();break;
   case'new':openPlan(null,v);break;
   case'edit':openPlan(T(b.dataset.id));break;
   case'close':openClose(T(b.dataset.id));break;
@@ -1631,8 +1735,8 @@ document.addEventListener('click',async e=>{
    (t.exp||(t.exp=[])).push({t:EXF.t,amt,doc:EXD,note:EXF.n.trim(),by:S.user,d:TODAY,co:EXF.co||t.co,img:EXD&&!EXPATH?EXI:null,path:EXD?EXPATH:null});EXPATH=null;
    save();EXI=null;EXF={t:EXF.t,a:'',n:''};drawExp();render();break}
   case'copyx':{
-   const R=repData();const rows=[['Tarih','Kişi','Firma','Navasera payı','Smaltochimica payı','Bölge','Fabrikalar','Tür','Belge','Tutar TL','Açıklama']].concat(R.X.map(({t,e})=>{const n=e.amt*(expShare(t,e).N||0),s=e.amt-n;return[e.d,U[e.by]?.n||'',COMP[expCo(t,e)],String(Math.round(n*100)/100).replace('.',','),String(Math.round(s*100)/100).replace('.',','),t.ofis?'Eskişehir (seyahat dışı)':REG[t.reg].n,t.ofis?'':t.stops.map(x=>F[x.f].n).join(', '),ET[e.t],e.doc?'Fişli':'Belgesiz',String(e.amt).replace('.',','),e.note]}));
-   if(b.dataset.dl){dlCSV((a==='copyx'?'masraflar-':'seyahatler-')+S.rep+'.csv',rows);toast('Dosya indirildi');break}
+   if(b.dataset.dl){await expExcel();break}
+   const R=repData();const rows=expRows(R,mfX(R),1);
    const txt=rows.map(r=>r.map(x=>String(x).replace(/\t|\n/g,' ')).join('\t')).join('\n');
    try{await navigator.clipboard.writeText(txt);toast('Kopyalandı: Excel\'e yapıştırabilirsiniz')}catch(err){layer.innerHTML=`<div class="ov" data-a="ovx"><div class="sh"><div class="row"><h2 class="sp">Masrafları kopyalayın</h2><button class="btn sm ghost" data-a="x">Kapat</button></div><label class="fld"><span>Hepsini seçip kopyalayın</span><textarea readonly style="min-height:220px;font-size:13px">${esc(txt)}</textarea></label></div></div>`}
    break}
