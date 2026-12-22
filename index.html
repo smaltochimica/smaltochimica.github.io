@@ -294,6 +294,7 @@ td.r,th.r{text-align:right;white-space:nowrap}
  table{font-size:13px}
  .stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}
 }
+.cfb{border:0;background:none;padding:2px 3px;margin-left:2px;cursor:pointer;color:var(--mut);vertical-align:middle;border-radius:4px;font-size:11px}.cfb.on{color:#c8202a;background:rgba(200,32,42,.1)}.cfbg{position:fixed;inset:0;background:rgba(0,0,0,.25);z-index:200}.cfpop{position:fixed;z-index:201;background:var(--card,#fff);color:inherit;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:12px;display:flex;flex-direction:column;overflow:hidden}.cfpop .cfq{width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid rgba(128,128,128,.4);border-radius:6px;background:transparent;color:inherit;font:inherit}.cflist{overflow:auto;margin-top:6px;flex:1;min-height:80px;max-height:240px}.cflist label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;cursor:pointer}.cflist small{opacity:.6}.cfpop .btn.on{outline:2px solid #c8202a}.cfm{display:none;flex-wrap:wrap;gap:6px;margin:0 0 8px}@media(max-width:600px){.cfm{display:flex}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -1010,9 +1011,51 @@ function perSel(){
 }
 const COK=()=>Object.keys(COMP).filter(k=>k!=='O');
 const MF=()=>S.mf||(S.mf={p:'',co:'',t:'',doc:'',v:'',q:''});
-const mfAny=()=>{const f=MF();return!!(f.p||f.co||f.t||f.doc||f.v||f.q)};
+const mfAny=()=>{const f=MF();return!!(f.p||f.co||f.t||f.doc||f.v||f.q)||(typeof cfAny==='function'&&cfAny())};
 const mfAmt=(t,e)=>{const f=MF();return f.co?e.amt*(expShare(t,e)[f.co]||0):e.amt};
-function mfPass(t,e){const f=MF();
+
+// Excel tarzı sütun süzgeçleri (22.12.2026)
+const CF=()=>S.cf||(S.cf={});
+const cfNote=e=>(e.note||'').trim()||'(boş)';
+const CFC={
+ tarih:{n:'Tarih',v:(t,e)=>String(e.d||''),l:v=>v?pd(v).getDate()+' '+MS[pd(v).getMonth()]+' '+v.slice(0,4):'—'},
+ kisi:{n:'Kişi',v:(t,e)=>e.by,l:v=>U[v]?U[v].n:v},
+ firma:{n:'Firma',v:(t,e)=>expCo(t,e),l:v=>COMP[v]||v},
+ ziyaret:{n:'Ziyaret',v:(t,e)=>t.ofis?'ofis':t.reg+':'+t.stops.map(s=>s.f).join(','),l:v=>v==='ofis'?'Eskişehir (seyahat dışı)':REG[v.split(':')[0]].n+': '+v.split(':')[1].split(',').map(f=>F[f]?F[f].n:f).join(', ')},
+ tur:{n:'Tür',v:(t,e)=>e.t,l:v=>ET[v]||v},
+ belge:{n:'Belge',v:(t,e)=>e.doc?'y':'n',l:v=>v==='y'?'Fişli':'Belgesiz'},
+ tutar:{n:'Tutar',v:(t,e)=>e.amt,l:v=>tl(v),num:1},
+ aciklama:{n:'Açıklama',v:(t,e)=>cfNote(e),l:v=>v},
+ fis:{n:'Fiş',v:(t,e)=>e.img||e.path?'var':'yok',l:v=>v==='var'?'Fotoğraf var':'Fotoğraf yok'}};
+const cfOn=k=>{const c=CF()[k];return!!(c&&(c.sel||c.min!==undefined&&c.min!==''||c.max!==undefined&&c.max!==''))};
+const cfAny=()=>Object.keys(CFC).some(cfOn);
+function cfPass(t,e,skip){const C=CF();for(const k in C){if(k===skip||!cfOn(k))continue;const c=C[k],v=CFC[k].v(t,e);
+ if(c.sel&&!c.sel.includes(String(v)))return false;
+ if(CFC[k].num){if(c.min!==undefined&&c.min!==''&&v<+c.min)return false;if(c.max!==undefined&&c.max!==''&&v>+c.max)return false}}return true}
+function cfAll(k,on){const D=repData(),def=CFC[k],c=CF()[k]||(CF()[k]={}),q=norm(S.cfq||'');
+ const all=[...new Set(D.X.filter(({t,e})=>mfPass(t,e,k)).map(({t,e})=>String(def.v(t,e))))];
+ const shown=q?all.filter(v=>norm(String(def.l(v))).includes(q)):all;let sel=c.sel?c.sel.slice():all.slice();
+ sel=on?[...new Set(sel.concat(shown))]:sel.filter(v=>!shown.includes(v));c.sel=all.every(v=>sel.includes(v))?null:sel;render()}
+document.addEventListener('input',ev=>{const el=ev.target;if(!el.dataset||!el.dataset.cfq)return;S.cfq=el.value;const q=norm(el.value);document.querySelectorAll('.cflist label').forEach((l,i)=>{if(i===0)return;l.style.display=!q||norm(l.textContent).includes(q)?'':'none'})});
+function cfBtn(k){const on=cfOn(k)||(S.cs&&S.cs.k===k);return`<button class="cfb${on?' on':''}" data-a="cfo" data-v="${k}" aria-label="${CFC[k].n} süz" title="${CFC[k].n}: süz / sırala"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2 3h12l-4.6 5.4V13l-2.8 1.2V8.4z" fill="${on?'currentColor':'none'}" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>${S.cs&&S.cs.k===k?(S.cs.d>0?'↑':'↓'):''}</button>`}
+function cfPop(D){
+ const k=S.cfo;if(!k||!CFC[k])return'';const def=CFC[k],c=CF()[k]||{},q=norm(S.cfq||'');
+ const cnt={};D.X.forEach(({t,e})=>{if(!mfPass(t,e,k))return;const v=String(def.v(t,e));cnt[v]=(cnt[v]||0)+1});
+ let vals=Object.keys(cnt).sort((a,b)=>def.num?(+a)-(+b):String(def.l(a)).localeCompare(String(def.l(b)),'tr'));
+ if(k==='tarih')vals.sort();
+ const shown=q?vals.filter(v=>norm(String(def.l(v))).includes(q)):vals;
+ const sel=c.sel||vals,all=shown.every(v=>sel.includes(v));
+ const r=S.cfpos||{top:120,left:20,bottom:140},narrow=innerWidth<640;
+ const pos=narrow?'left:0;right:0;bottom:0;max-height:75vh;border-radius:14px 14px 0 0':`top:${Math.min(r.bottom+6,innerHeight-420)}px;left:${Math.max(8,Math.min(r.left-10,innerWidth-310))}px;width:300px;max-height:420px;border-radius:10px`;
+ return`<div class="cfbg" data-a="cfclose"></div><div class="cfpop" role="dialog" aria-label="${def.n} süzgeci" style="${pos}">
+ <div class="row" style="justify-content:space-between;align-items:center"><b>${def.n}</b><button class="btn sm ghost" data-a="cfclose">Kapat</button></div>
+ <div class="row" style="gap:6px;margin:8px 0"><button class="btn sm ghost${S.cs&&S.cs.k===k&&S.cs.d>0?' on':''}" data-a="cfs" data-v="${k}|1">${def.num?'Küçükten büyüğe':k==='tarih'?'Eskiden yeniye':'A → Z'}</button><button class="btn sm ghost${S.cs&&S.cs.k===k&&S.cs.d<0?' on':''}" data-a="cfs" data-v="${k}|-1">${def.num?'Büyükten küçüğe':k==='tarih'?'Yeniden eskiye':'Z → A'}</button></div>
+ ${def.num?`<div class="row" style="gap:6px;margin-bottom:8px"><label class="fld" style="margin:0;flex:1"><span>En az</span><input type="number" inputmode="decimal" data-cfmin="${k}" value="${esc(c.min??'')}"></label><label class="fld" style="margin:0;flex:1"><span>En çok</span><input type="number" inputmode="decimal" data-cfmax="${k}" value="${esc(c.max??'')}"></label></div>`:''}
+ <input class="cfq" data-cfq="1" placeholder="Listede ara" value="${esc(S.cfq||'')}" aria-label="Listede ara">
+ <div class="cflist"><label><input type="checkbox" data-cfall="${k}"${all?' checked':''}> <b>(Tümünü seç)</b></label>${shown.map(v=>`<label><input type="checkbox" data-cfv="${k}" data-val="${encodeURIComponent(v)}"${sel.includes(v)?' checked':''}> ${esc(def.l(v))} <small>(${cnt[v]})</small></label>`).join('')||'<p class="hint">Eşleşen değer yok</p>'}</div>
+ <div class="row" style="justify-content:space-between;margin-top:8px"><button class="btn sm ghost" data-a="cfclr" data-v="${k}">Süzgeci kaldır</button><button class="btn sm" data-a="cfclose">Tamam</button></div></div>`;
+}
+function mfPass(t,e,skip){if(!cfPass(t,e,skip))return false;const f=MF();
  if(f.p&&e.by!==f.p)return false;
  if(f.co&&!((expShare(t,e)[f.co]||0)>0))return false;
  if(f.t&&e.t!==f.t)return false;
@@ -1020,7 +1063,7 @@ function mfPass(t,e){const f=MF();
  if(f.v&&(f.v==='ofis'?!t.ofis:(t.ofis||t.reg!==f.v)))return false;
  if(f.q){const s=(e.note||'')+' '+(t.ofis?'Eskişehir seyahat dışı':REG[t.reg].n+' '+t.stops.map(x=>F[x.f].n).join(' '));if(!norm(s).includes(norm(f.q)))return false}
  return true}
-const mfX=D=>D.X.filter(({t,e})=>mfPass(t,e));
+const mfX=D=>{const L=D.X.filter(({t,e})=>mfPass(t,e));const o=S.cs;if(o&&CFC[o.k]){const g=x=>{const v=CFC[o.k].v(x.t,x.e);return CFC[o.k].num?v:String(o.k==='tarih'?v:CFC[o.k].l(v))};L.sort((a,b)=>{const x=g(a),y=g(b);return(typeof x==='number'?x-y:x.localeCompare(y,'tr'))*o.d})}return L};
 function mfBar(D){
  const f=MF(),o=(k,v,n)=>`<option value="${v}"${f[k]===v?' selected':''}>${n}</option>`;
  const ppl=[...new Set(D.X.map(({e})=>e.by))].filter(p=>U[p]).sort((a,b)=>U[a].n<U[b].n?-1:1);
@@ -1072,7 +1115,8 @@ function expView(D){
   const sum=MR.reduce((s,o)=>{s.doc+=o.doc;s.nod+=o.nod;cks.forEach(c=>s.co[c]=(s.co[c]||0)+(o.co[c]||0));return s},{doc:0,nod:0,co:{}});
   h+=`<h3 style="font-size:20px;margin-top:16px">Aylara ${MULTICO?'ve firmalara ':''}göre masraf</h3><div class="scroll"><table class="stack"><thead><tr><th>Ay</th>${cks.map(c=>`<th class="r">${COMP[c]}</th>`).join('')}<th class="r">Fişli</th><th class="r">Belgesiz</th><th class="r">Toplam</th></tr></thead><tbody>${MR.map(o=>`<tr><td>${ymLbl(o.k)}</td>${cks.map(c=>`<td class="r">${tl(o.co[c]||0)}</td>`).join('')}<td class="r">${tl(o.doc)}</td><td class="r">${tl(o.nod)}</td><td class="r"><b>${tl(o.doc+o.nod)}</b></td></tr>`).join('')}<tr><td><b>Toplam</b></td>${cks.map(c=>`<td class="r"><b>${tl(sum.co[c]||0)}</b></td>`).join('')}<td class="r"><b>${tl(sum.doc)}</b></td><td class="r"><b>${tl(sum.nod)}</b></td><td class="r"><b>${tl(sum.doc+sum.nod)}</b></td></tr></tbody></table></div><p class="hint">Masraflar fişin tarihindeki aya yazılır.${D.months.length>6?' Masrafı olmayan aylar gösterilmez.':''}</p>`;
  }
- h+=`<h3 style="font-size:20px;margin-top:16px">Masraf listesi (${FX.length})</h3><div class="scroll"><table class="stack"><thead><tr><th>Tarih</th><th>Kişi</th>${MULTICO?'<th>Firma</th>':''}<th>Ziyaret</th><th>Tür</th><th>Belge</th><th class="r">Tutar</th><th>Açıklama</th><th>Fiş</th></tr></thead><tbody>${FX.map(({t,e})=>`<tr><td>${pd(e.d).getDate()} ${MS[pd(e.d).getMonth()]}${D.months.length>1?' '+String(e.d).slice(0,4):''}</td><td>${esc(U[e.by]?.n)}</td>${MULTICO?`<td>${COMP[expCo(t,e)]}</td>`:''}<td>${t.ofis?'Eskişehir (seyahat dışı)':REG[t.reg].n+': '+t.stops.map(s=>esc(F[s.f].n)).join(', ')}</td><td>${ET[e.t]}</td><td><span class="bd ${e.doc?'y':'n'}">${e.doc?'Fişli':'Belgesiz'}</span></td><td class="r">${tl(mfAmt(t,e))}</td><td>${esc(e.note)}</td><td>${e.img||e.path?fimg(e,'thumb'):''}</td></tr>`).join('')||`<tr><td colspan="${MULTICO?9:8}">${mfAny()?'Filtreye uyan masraf yok':'Bu dönemde masraf yok'}</td></tr>`}${FX.length?`<tr><td colspan="${MULTICO?6:5}"><b>Toplam</b></td><td class="r"><b>${tl(x.doc+x.nod)}</b></td><td colspan="2"></td></tr>`:''}</tbody></table></div>`;
+ h+=`<h3 style="font-size:20px;margin-top:16px">Masraf listesi (${FX.length})</h3><p class="hint noprint" style="margin-top:-4px">Sütun başlıklarındaki süzgeç işaretine basarak Excel'deki gibi süzebilir ve sıralayabilirsiniz.${cfAny()?' Etkin süzgeçler: '+Object.keys(CFC).filter(cfOn).map(k=>'<b>'+CFC[k].n+'</b>').join(', ')+'.':''}</p><div class="cfm noprint">${Object.keys(CFC).filter(k=>k!=='firma'||MULTICO).map(k=>`<span class="pc${cfOn(k)||(S.cs&&S.cs.k===k)?' on':''}" style="display:inline-flex;align-items:center;gap:2px">${CFC[k].n}${cfBtn(k)}</span>`).join('')}</div><div class="scroll"><table class="stack"><thead><tr><th>Tarih ${cfBtn('tarih')}</th><th>Kişi ${cfBtn('kisi')}</th>${MULTICO?`<th>Firma ${cfBtn('firma')}</th>`:''}<th>Ziyaret ${cfBtn('ziyaret')}</th><th>Tür ${cfBtn('tur')}</th><th>Belge ${cfBtn('belge')}</th><th class="r">Tutar ${cfBtn('tutar')}</th><th>Açıklama ${cfBtn('aciklama')}</th><th>Fiş ${cfBtn('fis')}</th></tr></thead><tbody>${FX.map(({t,e})=>`<tr><td>${pd(e.d).getDate()} ${MS[pd(e.d).getMonth()]}${D.months.length>1?' '+String(e.d).slice(0,4):''}</td><td>${esc(U[e.by]?.n)}</td>${MULTICO?`<td>${COMP[expCo(t,e)]}</td>`:''}<td>${t.ofis?'Eskişehir (seyahat dışı)':REG[t.reg].n+': '+t.stops.map(s=>esc(F[s.f].n)).join(', ')}</td><td>${ET[e.t]}</td><td><span class="bd ${e.doc?'y':'n'}">${e.doc?'Fişli':'Belgesiz'}</span></td><td class="r">${tl(mfAmt(t,e))}</td><td>${esc(e.note)}</td><td>${e.img||e.path?fimg(e,'thumb'):''}</td></tr>`).join('')||`<tr><td colspan="${MULTICO?9:8}">${mfAny()?'Filtreye uyan masraf yok':'Bu dönemde masraf yok'}</td></tr>`}${FX.length?`<tr><td colspan="${MULTICO?6:5}"><b>Toplam</b></td><td class="r"><b>${tl(x.doc+x.nod)}</b></td><td colspan="2"></td></tr>`:''}</tbody></table></div>`;
+ h+=cfPop(D);
  h+=`<div class="acts" style="margin-top:12px"><button class="btn" data-a="copyx" data-dl="1">Excel'e indir</button><button class="btn ghost" data-a="copyx">Listeyi kopyala</button></div><p class="hint">Excel'e indir: seçilen dönemin${mfAny()?' filtrelenmiş':''} masraf listesi ile ay/firma, kişi ve seyahat özetleri ayrı sayfalarda. Fiş fotoğrafları her kaydın içinde.</p></section>`;
  return h+sumView(D,FX);
 }
@@ -1093,7 +1137,7 @@ async function expExcel(){
  const D=repData(),FX=mfX(D),r2=x=>Math.round(x*100)/100,cks=MULTICO?COK().filter(k=>!MF().co||k===MF().co):[];
  const name='masraflar-'+repA()+(repB()!==repA()?'_'+repB():'');
  let X;try{X=await loadXLSX()}catch(err){dlCSV(name+'.csv',expRows(D,FX,1));toast('Excel kütüphanesi yüklenemedi; liste CSV olarak indirildi');return}
- const f=MF(),fl=[];if(f.p)fl.push('Kişi: '+(U[f.p]?.n||f.p));if(f.co)fl.push('Firma: '+COMP[f.co]);if(f.t)fl.push('Tür: '+ET[f.t]);if(f.doc)fl.push('Belge: '+(f.doc==='y'?'Fişli':'Belgesiz'));if(f.v)fl.push('Ziyaret: '+(f.v==='ofis'?'Eskişehir (seyahat dışı)':REG[f.v].n));if(f.q)fl.push('Arama: '+f.q);
+ const f=MF(),fl=[];if(f.p)fl.push('Kişi: '+(U[f.p]?.n||f.p));if(f.co)fl.push('Firma: '+COMP[f.co]);if(f.t)fl.push('Tür: '+ET[f.t]);if(f.doc)fl.push('Belge: '+(f.doc==='y'?'Fişli':'Belgesiz'));if(f.v)fl.push('Ziyaret: '+(f.v==='ofis'?'Eskişehir (seyahat dışı)':REG[f.v].n));if(f.q)fl.push('Arama: '+f.q);Object.keys(CFC).filter(cfOn).forEach(k=>{const c=CF()[k];fl.push(CFC[k].n+': '+(c.sel?c.sel.map(v=>CFC[k].l(v)).join(', '):'')+(c.min!==undefined&&c.min!==''?' ≥'+c.min:'')+(c.max!==undefined&&c.max!==''?' ≤'+c.max:''))});
  const wb=X.utils.book_new(),add=(rows,n,w)=>{const ws=X.utils.aoa_to_sheet(rows);if(w)ws['!cols']=w.map(x=>({wch:x}));X.utils.book_append_sheet(wb,ws,n)};
  const MR=monRows(D,FX);
  add([['Masraf raporu',D.label],['Filtre',fl.join(' · ')||'Yok'],['Hazırlanma',TODAY],[],['Ay'].concat(cks.map(c=>COMP[c])).concat(['Fişli','Belgesiz','Toplam'])].concat(MR.map(o=>[ymLbl(o.k)].concat(cks.map(c=>r2(o.co[c]||0))).concat([r2(o.doc),r2(o.nod),r2(o.doc+o.nod)]))).concat([['Toplam'].concat(cks.map(c=>r2(MR.reduce((s,o)=>s+(o.co[c]||0),0)))).concat([r2(MR.reduce((s,o)=>s+o.doc,0)),r2(MR.reduce((s,o)=>s+o.nod,0)),r2(MR.reduce((s,o)=>s+o.doc+o.nod,0))])]),'Ay ve firma',[18].concat(cks.map(()=>16)).concat([14,14,14]));
@@ -1497,6 +1541,10 @@ document.addEventListener('change',e=>{
  if(el.dataset.a==='rep'){S.rep=el.value;if(S.repE&&S.repE<S.rep)S.repE=S.rep;render();return}
  if(el.dataset.a==='repE'){S.repE=el.value;if(S.repE<S.rep)S.rep=S.repE;render();return}
  if(el.dataset.mf!==undefined){MF()[el.dataset.mf]=el.value;render();return}
+ if(el.dataset.cfv){const k=el.dataset.cfv,v=decodeURIComponent(el.dataset.val),c=CF()[k]||(CF()[k]={});const D=repData(),all=[...new Set(D.X.filter(({t,e})=>mfPass(t,e,k)).map(({t,e})=>String(CFC[k].v(t,e))))];let s=c.sel?c.sel.slice():all.slice();s=el.checked?[...new Set(s.concat(v))]:s.filter(x=>x!==v);c.sel=s.length>=all.length&&all.every(x=>s.includes(x))?null:s;render();return}
+ if(el.dataset.cfall){cfAll(el.dataset.cfall,el.checked);return}
+ if(el.dataset.cfmin){const c=CF()[el.dataset.cfmin]||(CF()[el.dataset.cfmin]={});c.min=el.value;render();return}
+ if(el.dataset.cfmax){const c=CF()[el.dataset.cfmax]||(CF()[el.dataset.cfmax]={});c.max=el.value;render();return}
  if(el.dataset.a==='tkp'){S.tkp=el.value;render();return}
  if(el.dataset.s){S.set[el.dataset.s]=Number(el.value)||0;save();toast('Kaydedildi');return}
  if(el.dataset.toll){S.toll[el.dataset.toll]=Math.max(0,Number(el.value)||0);S.tollU[el.dataset.toll]={d:TODAY,by:S.user};save();render();toast('Kaydedildi');return}
@@ -1543,7 +1591,11 @@ document.addEventListener('click',async e=>{
   case'yday':{const d=pd(v);S.cal='ay';S.y=d.getFullYear();S.m=d.getMonth();S.sel=v;render();break}
   case'flt':S.flt=v;render();break;
   case'repq':{const[a1,b1]=v.split('|');S.rep=a1;S.repE=b1;render();break}
-  case'mfclr':S.mf=null;render();break;
+  case'mfclr':S.mf=null;S.cf=null;S.cs=null;render();break;
+  case'cfo':{const r=b.getBoundingClientRect();S.cfpos={top:r.top,left:r.left,bottom:r.bottom};S.cfo=v;S.cfq='';render();break}
+  case'cfclose':S.cfo=null;S.cfq='';render();break;
+  case'cfclr':delete CF()[v];if(S.cs&&S.cs.k===v)S.cs=null;S.cfo=null;render();break;
+  case'cfs':{const[k1,d1]=v.split('|');S.cs={k:k1,d:+d1};render();break}
   case'new':openPlan(null,v);break;
   case'edit':openPlan(T(b.dataset.id));break;
   case'close':openClose(T(b.dataset.id));break;
